@@ -58,6 +58,15 @@ jobs:
         if: matrix.platform == 'mac'
         run: brew install python-setuptools
 
+      # The bundled speech helper needs Swift 6.2 (Xcode 26); the macos-15 images default to an older Xcode.
+      - name: Select Xcode 26
+        if: matrix.platform == 'mac'
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          if [ -z "$xcode" ]; then ls -d /Applications/Xcode*.app; exit 1; fi
+          sudo xcode-select -s "$xcode"
+          xcrun swift --version
+
       - name: Install pnpm
         uses: pnpm/action-setup@v5
 
