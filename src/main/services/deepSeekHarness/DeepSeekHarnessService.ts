@@ -457,8 +457,10 @@ export class DeepSeekHarnessService extends BaseService {
     }
     const { protocol, baseUrl } = resolveDeepSeekHarnessEndpoint(provider, model)
     const { route, credentialRef } = createDeepSeekHarnessDirectIdentity(provider.id, protocol)
-    const apiKey = zhishu
-      ? (await zhishuAccountService.getToolKey('deepseek')).apiKey
+    // The Zhishu build runs on the site's DeepSeek key, so DeepSeek spend is counted apart.
+    const apiKey =
+      isZhishuManaged() && provider.id === ZHISHU_PROVIDER_ID
+        ? (await zhishuAccountService.getToolKey('deepseek')).apiKey
       : providerService.getApiKeys(provider.id, { enabled: true })[0]?.key
     if (!apiKey && !provider.authOptional) throw new Error(`Provider ${provider.id} has no enabled API key`)
 

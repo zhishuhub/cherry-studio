@@ -59,7 +59,6 @@ export function useConfigEditPanelBodyProps({
       : apiKeysData?.keys
   const modelsById = isGateway ? gatewayModels : undefined
   const zhishuToolModelOptions = (zhishu.toolKey?.models ?? []).map((model) => ({ value: model, label: model }))
-  const draftRawModelId = draft.modelId ? parseUniqueModelId(draft.modelId).modelId : undefined
 
   const {
     draft,
@@ -84,6 +83,7 @@ export function useConfigEditPanelBodyProps({
     isModelsLoading: isGateway && isGatewayModelsLoading,
     onSubmit
   })
+  const draftRawModelId = draft.modelId ? parseUniqueModelId(draft.modelId).modelId : undefined
 
   const unknownCliConfigModelHint: ReactNode =
     isForeignDraft && draft.connection ? (

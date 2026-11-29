@@ -79,8 +79,12 @@ export function useLocalAgentModelSelection(
   const gatewayProviders = getGatewayProviderIds(providers)
   // The Zhishu build lists the models the site's key for this tool can call, and nothing from the CLI's own login.
   const zhishu = useZhishuToolKey(gatewayAtLaunch ? (config?.presetId ?? '') : '', ZHISHU_PROVIDER_ID)
+  // The site's default model is listed even when its group omits it, so it can be shown and picked.
+  const zhishuModelIds = zhishu.toolKey
+    ? [...new Set([...zhishu.toolKey.models, ...(zhishu.toolKey.model ? [zhishu.toolKey.model] : [])])]
+    : []
   const zhishuModels = zhishu.applies
-    ? (zhishu.toolKey?.models ?? []).map((apiModelId) => {
+    ? zhishuModelIds.map((apiModelId) => {
         const id = createUniqueModelId(ZHISHU_PROVIDER_ID, apiModelId)
         return models.find((model) => model.id === id) ?? zhishuToolModel(id, apiModelId)
       })
