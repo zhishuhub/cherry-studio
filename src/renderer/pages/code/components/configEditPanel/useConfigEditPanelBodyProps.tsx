@@ -7,12 +7,12 @@ import { CherryCloudModelSelector as ModelSelector } from '@renderer/components/
 import { useCloseBeforeAction } from '@renderer/hooks/useCloseBeforeAction'
 import { getProviderDisplayName, useProviderApiKeys } from '@renderer/hooks/useProvider'
 import { useTheme } from '@renderer/hooks/useTheme'
+import { useZhishuToolKey } from '@renderer/hooks/useZhishuToolKey'
 import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { createUniqueModelId, parseUniqueModelId } from '@shared/data/types/model'
 import type { ApiKeyEntry } from '@shared/data/types/provider'
 import { CodeCli, isApiGatewayProviderId } from '@shared/types/codeCli'
 
-import { useZhishuToolKey } from '../../hooks/useZhishuToolKey'
 import type { ConfigEditDialogBodyProps } from './ConfigEditDialogBody'
 import { ModelSelectorTrigger } from './ModelSelectorTrigger'
 import { renderClaudeDetailedModelSlot, renderToolFields } from './toolFieldRenderer'

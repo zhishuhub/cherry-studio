@@ -6,13 +6,17 @@ import { application } from '@application'
 import { modelService } from '@data/services/ModelService'
 import { providerService } from '@data/services/ProviderService'
 import { t } from '@main/i18n'
+import { zhishuAccountService } from '@main/services/zhishu/ZhishuAccountService'
 import type { LocalAgentConfiguration } from '@shared/ai/localAgent'
 import {
   getLocalAgentLaunchBinding,
   type LocalAgentLaunchBinding,
   LOCAL_AGENT_MODEL_CONFIG
 } from '@shared/ai/localAgentModel'
-import { parseUniqueModelId, type UniqueModelId } from '@shared/data/types/model'
+import { isDataApiNotFoundError } from '@shared/data/api/errors'
+import { APP_LATIN_NAME, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
+import { createUniqueModelId, parseUniqueModelId, type UniqueModelId } from '@shared/data/types/model'
+import type { ZhishuTool } from '@shared/ipc/schemas/zhishu'
 import { formatGatewayModelId, GROK_SESSION_SUMMARY_PATH } from '@shared/utils/apiGateway'
 import {
   CliConfigError,
@@ -22,7 +26,8 @@ import {
   type CliConfigTarget,
   createCliGatewayProvider,
   getAdapter,
-  validateCliConfigDraftForWrite
+  validateCliConfigDraftForWrite,
+  zhishuToolFor
 } from '@shared/utils/cliConfig'
 import { isGatewayRoutableModel } from '@shared/utils/model'
 import { isAgentOnlyProvider } from '@shared/utils/provider'
@@ -137,7 +142,7 @@ async function renderDrafts(
     // An unreadable user file contributes no preferences; the draft build reports it precisely.
   }
   const context = {
-    provider: createCliGatewayProvider(credential.baseUrl, 'Cherry Studio'),
+    provider: createCliGatewayProvider(credential.baseUrl, APP_LATIN_NAME),
     apiKey: credential.apiKey,
     model: address,
     modelLabel: model.name ?? address,
@@ -201,6 +206,8 @@ async function applyBinding(
     env: Record<string, string>
     terminal: boolean
     launchHook?: LaunchHook
+    /** Per-role Claude models that replace the bound model for those roles. */
+    claudeRoles?: Record<string, string>
   }
 ): Promise<Omit<LaunchModelBinding, 'model' | 'contextWindow'>> {
   const { config, sourceModelId, credential, address, model, env } = input
@@ -211,7 +218,8 @@ async function applyBinding(
       ANTHROPIC_AUTH_TOKEN: credential.apiKey,
       ANTHROPIC_API_KEY: '',
       ...Object.fromEntries(CLAUDE_PROVIDER_RESETS.map((key) => [key, ''])),
-      ...Object.fromEntries(CLAUDE_MODEL_ROLES.map((key) => [key, address]))
+      ...Object.fromEntries(CLAUDE_MODEL_ROLES.map((key) => [key, address])),
+      ...input.claudeRoles
     }
     if (!input.terminal) return { env: {}, args: [], files: {}, settingsEnv, dispose: noop }
     const settings = await application
@@ -228,7 +236,7 @@ async function applyBinding(
     const provider = `model_providers.${CODEX_PROVIDER}`
     const overrides = [
       `model_provider=${tomlLiteral(CODEX_PROVIDER)}`,
-      `${provider}.name=${tomlLiteral('Cherry Studio')}`,
+      `${provider}.name=${tomlLiteral(APP_LATIN_NAME)}`,
       `${provider}.base_url=${tomlLiteral(`${credential.baseUrl}/v1`)}`,
       `${provider}.wire_api=${tomlLiteral('responses')}`,
       `${provider}.env_key=${tomlLiteral(CODEX_KEY_VARIABLE)}`,
@@ -261,6 +269,58 @@ async function applyBinding(
 }
 
 /**
+ * The Zhishu build calls the site directly with the key the site issues for this tool, so each tool's spend is
+ * billed apart and the tool's group decides the models, whose rows the account's own list may lack.
+ */
+async function bindZhishuLaunchModel(
+  binding: LocalAgentLaunchBinding,
+  tool: ZhishuTool,
+  config: LocalAgentConfiguration,
+  sourceModelId: UniqueModelId,
+  env: Record<string, string>,
+  options: { terminal: boolean; launchHook?: LaunchHook }
+): Promise<LaunchModelBinding> {
+  const relay = zhishuAccountService.getRelayAccess()
+  if (!relay) throw new Error(t('code_cli.model.model_config_missing'))
+  const { apiKey, roles } = await zhishuAccountService.getToolKey(tool)
+  const { providerId, modelId } = parseUniqueModelId(sourceModelId)
+  let model: ReturnType<typeof resolveGatewayModel>['model']
+  try {
+    model = modelService.getByKey(providerId, modelId)
+  } catch (error) {
+    if (!isDataApiNotFoundError(error)) throw error
+    model = {
+      id: sourceModelId,
+      providerId,
+      apiModelId: modelId,
+      name: modelId,
+      capabilities: [],
+      supportsStreaming: true,
+      isEnabled: true,
+      isHidden: false
+    }
+  }
+  const address = model.apiModelId ?? modelId
+  const applied = await applyBinding(binding, {
+    config,
+    sourceModelId,
+    credential: { baseUrl: relay.apiHost.replace(/\/+$/, ''), apiKey },
+    address,
+    model,
+    env,
+    terminal: options.terminal,
+    launchHook: options.launchHook,
+    claudeRoles: roles && {
+      ANTHROPIC_DEFAULT_FABLE_MODEL: roles.fable,
+      ANTHROPIC_DEFAULT_OPUS_MODEL: roles.opus,
+      ANTHROPIC_DEFAULT_SONNET_MODEL: roles.sonnet,
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: roles.haiku
+    }
+  })
+  return { ...applied, model: address, ...(model.contextWindow && { contextWindow: model.contextWindow }) }
+}
+
+/**
  * Binds the Agent's Cherry model to one launch: a credential scoped to this launch and model, applied
  * through the preset's binding without touching the user's CLI files. Undefined when the Agent uses
  * the CLI's own model.
@@ -271,9 +331,19 @@ export async function bindLaunchModel(
   options: { sessionId?: string; terminal: boolean; launchHook?: LaunchHook }
 ): Promise<LaunchModelBinding | undefined> {
   const { sourceModelId } = config
-  if (!config.sourceModelViaGateway || !sourceModelId) return undefined
   const binding = getLocalAgentLaunchBinding(config.presetId)
+  // With no model picked, a Zhishu agent runs on the model the site's one-click setup uses, not the CLI's own login.
+  const zhishuDefaultTool = !config.sourceModelViaGateway && zhishuToolFor(config.presetId ?? '', ZHISHU_PROVIDER_ID)
+  if (zhishuDefaultTool && binding && !config.executableOverride) {
+    const { model } = await zhishuAccountService.getToolKey(zhishuDefaultTool)
+    if (!model) throw new Error(t('code_cli.model.model_config_missing'))
+    const defaultModelId = createUniqueModelId(ZHISHU_PROVIDER_ID, model)
+    return bindZhishuLaunchModel(binding, zhishuDefaultTool, config, defaultModelId, env, options)
+  }
+  if (!config.sourceModelViaGateway || !sourceModelId) return undefined
   if (!binding || config.executableOverride) throw new Error(t('code_cli.model.cherry_model_unsupported'))
+  const zhishuTool = zhishuToolFor(config.presetId ?? '', parseUniqueModelId(sourceModelId).providerId)
+  if (zhishuTool) return bindZhishuLaunchModel(binding, zhishuTool, config, sourceModelId, env, options)
   const { model, address } = resolveGatewayModel(sourceModelId)
   const lease = await application.get('ApiGatewayService').createScopedCredential({
     paths: config.presetId === 'grok-build' ? [...GATEWAY_PATHS, GROK_SUMMARY_PATH] : GATEWAY_PATHS,

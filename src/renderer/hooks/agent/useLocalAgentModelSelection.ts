@@ -7,14 +7,22 @@ import { useUpdateAgent } from '@renderer/hooks/agent/useAgent'
 import { useApiGatewayProvider } from '@renderer/hooks/useApiGatewayProvider'
 import { useModels } from '@renderer/hooks/useModel'
 import { useProviders } from '@renderer/hooks/useProvider'
+import { useZhishuToolKey } from '@renderer/hooks/useZhishuToolKey'
 import { ipcApi } from '@renderer/ipc'
 import { getGatewayProviderIds, isCliGatewayModel } from '@renderer/services/codeCliConfig'
 import { getModelDisplayCapabilityTags, getModelDisplayTags, type ModelDisplayTag } from '@renderer/utils/model'
 import { getProviderDisplayName, getProviderDisplayNameById } from '@renderer/utils/naming'
 import type { LocalAgentConfiguration, LocalAgentModelCatalog } from '@shared/ai/localAgent'
 import { getLocalAgentLaunchBinding, getLocalAgentModelStorage } from '@shared/ai/localAgentModel'
+import { ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import type { AgentEntity } from '@shared/data/types/agent'
-import { isUniqueModelId, parseUniqueModelId } from '@shared/data/types/model'
+import {
+  createUniqueModelId,
+  isUniqueModelId,
+  type Model,
+  parseUniqueModelId,
+  type UniqueModelId
+} from '@shared/data/types/model'
 import { CLI_API_GATEWAY_PROVIDER_ID, CodeCli, DEEPSEEK_HARNESS_GATEWAY_ROUTE } from '@shared/types/codeCli'
 import { formatGatewayModelId } from '@shared/utils/apiGateway'
 
@@ -69,10 +77,19 @@ export function useLocalAgentModelSelection(
   })
   const providerById = new Map(providers.map((provider) => [provider.id, provider]))
   const gatewayProviders = getGatewayProviderIds(providers)
+  // The Zhishu build lists the models the site's key for this tool can call, and nothing from the CLI's own login.
+  const zhishu = useZhishuToolKey(gatewayAtLaunch ? (config?.presetId ?? '') : '', ZHISHU_PROVIDER_ID)
+  const zhishuModels = zhishu.applies
+    ? (zhishu.toolKey?.models ?? []).map((apiModelId) => {
+        const id = createUniqueModelId(ZHISHU_PROVIDER_ID, apiModelId)
+        return models.find((model) => model.id === id) ?? zhishuToolModel(id, apiModelId)
+      })
+    : undefined
   const gatewayModels =
-    gatewayAtLaunch || (gateway && managedDeepSeekHarness)
+    zhishuModels ??
+    (gatewayAtLaunch || (gateway && managedDeepSeekHarness)
       ? models.filter((model) => isCliGatewayModel(gatewayProviders, model))
-      : []
+      : [])
   const gatewayModelId = isDeepSeekHarness
     ? dshSessionAddress
       ? gatewayModels.find(
@@ -91,7 +108,7 @@ export function useLocalAgentModelSelection(
     ? nativeModels.find((model) => resolveCursorModelId(model.id) === CURSOR_AUTO_MODEL_ID)
     : undefined
   const options: LocalAgentModelOption[] = [
-    ...nativeModels
+    ...(zhishu.applies ? [] : nativeModels)
       .filter((model) => !isCursor || resolveCursorModelId(model.id) !== CURSOR_AUTO_MODEL_ID)
       .filter((model) => !managedDeepSeekHarness || !dshModelAddress(model.id, DEEPSEEK_HARNESS_GATEWAY_ROUTE))
       .filter((model) => !gatewayModelId || model.id !== nativeModel)
@@ -121,7 +138,14 @@ export function useLocalAgentModelSelection(
       source: 'native'
     })
   }
-  const value = gatewayModelId ? `${GATEWAY_MODEL_PREFIX}${gatewayModelId}` : nativeModel
+  // Until one is picked, a Zhishu agent launches on the model the site's one-click setup uses (see bindLaunchModel).
+  const zhishuDefaultModelId =
+    zhishu.toolKey?.model && !gatewayModelId ? createUniqueModelId(ZHISHU_PROVIDER_ID, zhishu.toolKey.model) : undefined
+  const value = gatewayModelId
+    ? `${GATEWAY_MODEL_PREFIX}${gatewayModelId}`
+    : zhishu.applies
+      ? zhishuDefaultModelId && `${GATEWAY_MODEL_PREFIX}${zhishuDefaultModelId}`
+      : nativeModel
   if (value && !options.some((model) => model.id === value)) {
     const providerId = isUniqueModelId(gatewayModelId) ? parseUniqueModelId(gatewayModelId).providerId : undefined
     options.unshift({
@@ -152,10 +176,24 @@ export function useLocalAgentModelSelection(
   return {
     models: options,
     value,
-    followCliLabel,
+    followCliLabel: zhishu.applies ? undefined : followCliLabel,
     select,
     sourceRestrictions,
     activeGatewayModel: !!dshSessionAddress && !!gatewayModelId,
-    gatewayLoading: modelsLoading || providersLoading
+    gatewayLoading: modelsLoading || providersLoading || (zhishu.applies && !zhishu.toolKey && !zhishu.failed)
+  }
+}
+
+/** A Zhishu tool model the account's own model list lacks; the launch binding only needs its id. */
+function zhishuToolModel(id: UniqueModelId, apiModelId: string): Model {
+  return {
+    id,
+    providerId: ZHISHU_PROVIDER_ID,
+    apiModelId,
+    name: apiModelId,
+    capabilities: [],
+    supportsStreaming: true,
+    isEnabled: true,
+    isHidden: false
   }
 }

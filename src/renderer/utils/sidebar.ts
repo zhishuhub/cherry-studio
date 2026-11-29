@@ -113,8 +113,8 @@ export type SidebarApp = SidebarAppDefinition<SidebarAppId>
 
 export const SIDEBAR_APPS: readonly SidebarApp[] = SIDEBAR_APP_DEFINITIONS
 
-/** Apps the Zhishu build leaves out: mini app webs and the knowledge base. */
-const ZHISHU_HIDDEN_APP_IDS = new Set<SidebarAppId>(['mini_app', 'knowledge'])
+/** Apps the Zhishu build leaves out: mini app webs, the knowledge base and the Unified Gateway. */
+const ZHISHU_HIDDEN_APP_IDS = new Set<SidebarAppId>(['mini_app', 'knowledge', 'api_gateway'])
 /** The apps this build shows; lookups below go through it, so hidden apps resolve to nothing. */
 const VISIBLE_APPS: readonly SidebarApp[] = isZhishuManaged()
   ? SIDEBAR_APPS.filter((app) => !ZHISHU_HIDDEN_APP_IDS.has(app.id))
