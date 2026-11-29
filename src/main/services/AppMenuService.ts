@@ -8,7 +8,9 @@ import { getAppLanguage, t } from '@main/i18n'
 import { openSettingsInMainWindow } from '@main/services/mainWindowNavigation'
 import type { NativeCommandMenuItem, NativeMenuItem } from '@main/services/menu/adapters/nativeMenuAdapter'
 import { toElectronMenuTemplate } from '@main/services/menu/adapters/nativeMenuAdapter'
+import { zhishuAccountService } from '@main/services/zhishu/ZhishuAccountService'
 import type { PreferenceShortcutType } from '@shared/data/preference/preferenceTypes'
+import { APP_DISPLAY_NAME, isZhishuManaged, ZHISHU_APP_KEY } from '@shared/data/presets/zhishu'
 import type { SupportedPlatform } from '@shared/types/command'
 import {
   type CommandId,
@@ -77,6 +79,7 @@ export class AppMenuService extends BaseService {
 
   private setupApplicationMenu(focusedWindow = BrowserWindow.getFocusedWindow() ?? undefined): void {
     const websiteUrl = getAppLanguage().startsWith('zh') ? 'https://cherryai.com.cn' : 'https://cherryai.com'
+    const appName = isZhishuManaged() ? APP_DISPLAY_NAME : app.name
     // WindowManager keys its registry by managed UUID, not Electron's numeric window ID.
     const windowManager = application.get('WindowManager')
     const focusedType = focusedWindow
@@ -103,11 +106,11 @@ export class AppMenuService extends BaseService {
     const items: NativeMenuItem[] = [
       {
         type: 'submenu',
-        label: app.name,
+        label: appName,
         children: [
           {
             type: 'custom',
-            label: t('appMenu.about') + ' ' + app.name,
+            label: t('appMenu.about') + ' ' + appName,
             click: () => {
               openSettingsInMainWindow('/settings/about')
             }
@@ -116,11 +119,11 @@ export class AppMenuService extends BaseService {
           { type: 'separator' },
           { type: 'role', role: 'services', label: t('appMenu.services') },
           { type: 'separator' },
-          { type: 'role', role: 'hide', label: `${t('appMenu.hide')} ${app.name}` },
+          { type: 'role', role: 'hide', label: `${t('appMenu.hide')} ${appName}` },
           { type: 'role', role: 'hideOthers', label: t('appMenu.hideOthers') },
           { type: 'role', role: 'unhide', label: t('appMenu.unhide') },
           { type: 'separator' },
-          { type: 'role', role: 'quit', label: `${t('appMenu.quit')} ${app.name}` }
+          { type: 'role', role: 'quit', label: `${t('appMenu.quit')} ${appName}` }
         ]
       },
       {
@@ -179,55 +182,57 @@ export class AppMenuService extends BaseService {
       {
         type: 'submenu',
         label: t('appMenu.help'),
-        children: [
-          {
-            type: 'custom',
-            label: t('appMenu.website'),
-            click: () => {
-              void application
-                .get('MainWindowService')
-                .openWebsite(websiteUrl)
-                .catch((error) => logger.warn('Failed to open website', { error }))
-            }
-          },
-          {
-            type: 'custom',
-            label: t('appMenu.documentation'),
-            click: () => {
-              void application
-                .get('MainWindowService')
-                .openWebsite(`${websiteUrl}/docs`)
-                .catch((error) => logger.warn('Failed to open website', { error }))
-            }
-          },
-          {
-            type: 'custom',
-            label: t('appMenu.doctor'),
-            click: () => {
-              openSettingsInMainWindow(doctorSettingsPath('checks'))
-            }
-          },
-          {
-            type: 'custom',
-            label: t('appMenu.feedback'),
-            click: () => {
-              void application
-                .get('MainWindowService')
-                .openWebsite('https://github.com/CherryHQ/cherry-studio/issues/new/choose')
-                .catch((error) => logger.warn('Failed to open website', { error }))
-            }
-          },
-          {
-            type: 'custom',
-            label: t('appMenu.releases'),
-            click: () => {
-              void application
-                .get('MainWindowService')
-                .openWebsite('https://github.com/CherryHQ/cherry-studio/releases')
-                .catch((error) => logger.warn('Failed to open website', { error }))
-            }
-          }
-        ]
+        children: isZhishuManaged()
+          ? this.zhishuHelpItems()
+          : [
+              {
+                type: 'custom',
+                label: t('appMenu.website'),
+                click: () => {
+                  void application
+                    .get('MainWindowService')
+                    .openWebsite(websiteUrl)
+                    .catch((error) => logger.warn('Failed to open website', { error }))
+                }
+              },
+              {
+                type: 'custom',
+                label: t('appMenu.documentation'),
+                click: () => {
+                  void application
+                    .get('MainWindowService')
+                    .openWebsite(`${websiteUrl}/docs`)
+                    .catch((error) => logger.warn('Failed to open website', { error }))
+                }
+              },
+              {
+                type: 'custom',
+                label: t('appMenu.doctor'),
+                click: () => {
+                  openSettingsInMainWindow(doctorSettingsPath('checks'))
+                }
+              },
+              {
+                type: 'custom',
+                label: t('appMenu.feedback'),
+                click: () => {
+                  void application
+                    .get('MainWindowService')
+                    .openWebsite('https://github.com/CherryHQ/cherry-studio/issues/new/choose')
+                    .catch((error) => logger.warn('Failed to open website', { error }))
+                }
+              },
+              {
+                type: 'custom',
+                label: t('appMenu.releases'),
+                click: () => {
+                  void application
+                    .get('MainWindowService')
+                    .openWebsite('https://github.com/CherryHQ/cherry-studio/releases')
+                    .catch((error) => logger.warn('Failed to open website', { error }))
+                }
+              }
+            ]
       }
     ]
 
@@ -238,6 +243,21 @@ export class AppMenuService extends BaseService {
     })
     const menu = Menu.buildFromTemplate(template)
     Menu.setApplicationMenu(menu)
+  }
+
+  /** Help in the Zhishu build: the signed-in site and this app's page there, where feedback is left. */
+  private zhishuHelpItems(): NativeMenuItem[] {
+    const site = zhishuAccountService.getStatus().site
+    const open = (url: string) => {
+      void application
+        .get('MainWindowService')
+        .openWebsite(url)
+        .catch((error) => logger.warn('Failed to open website', { error }))
+    }
+    return [
+      { type: 'custom', label: t('appMenu.website'), click: () => open(site) },
+      { type: 'custom', label: t('appMenu.feedback'), click: () => open(`${site}/apps/${ZHISHU_APP_KEY}`) }
+    ]
   }
 
   private resolveAppMenuCommandItems(

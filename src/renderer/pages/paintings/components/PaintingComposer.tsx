@@ -48,6 +48,7 @@ import type { MaterializeInputs } from '../hooks/usePaintingGenerationSubmit'
 import type { PaintingData } from '../model/types/paintingData'
 import { supportsImageRequestTimeout } from '../utils/imageGenerationTimeout'
 import { tabToImageGenerationMode } from '../utils/paintingProviderMode'
+import { isZhishuPainting } from '../utils/zhishuPainting'
 import { PaintingImageAddButton, PaintingImageGallery } from './PaintingImageGallery'
 import PaintingModelSelector from './PaintingModelSelector'
 import { PaintingPromptPresetsDialog } from './PaintingPromptPresetsDialog'
@@ -429,7 +430,11 @@ const PaintingComposer: FC<PaintingComposerProps> = (props) => {
         : undefined,
     [models, painting.providerId, painting.model]
   )
-  const couldAddImageFile = model ? isEditImageModel(model) : false
+  const couldAddImageFile = isZhishuPainting(painting.providerId)
+    ? Boolean(painting.model)
+    : model
+      ? isEditImageModel(model)
+      : false
 
   return (
     // Key the provider (which owns `files`) by painting id only: a different painting

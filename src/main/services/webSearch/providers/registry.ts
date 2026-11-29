@@ -20,6 +20,7 @@ import { StepfunProvider } from './api/StepfunProvider'
 import { TavilyProvider } from './api/TavilyProvider'
 import { YuanbaoProvider } from './api/YuanbaoProvider'
 import { ZhipuProvider } from './api/ZhipuProvider'
+import { ZhishuProvider } from './api/ZhishuProvider'
 import type { WebSearchProviderDriver } from './factory'
 import { ExaMcpProvider } from './mcp/ExaMcpProvider'
 
@@ -48,5 +49,6 @@ export const WEB_SEARCH_PROVIDER_REGISTRY = {
   desearch: DesearchProvider,
   searchapi: SearchApiProvider,
   serpkite: SerpKiteProvider,
-  duckduckgo: DuckduckgoProvider
+  duckduckgo: DuckduckgoProvider,
+  zhishu: ZhishuProvider
 } as const satisfies Record<WebSearchProvider['id'], WebSearchProviderConstructor>

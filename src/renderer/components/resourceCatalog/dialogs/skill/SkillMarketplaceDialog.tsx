@@ -21,6 +21,7 @@ import {
 import { DynamicVirtualList } from '@renderer/components/VirtualList'
 import { useSkillInstall, useSkillSearch } from '@renderer/hooks/useSkills'
 import { toast } from '@renderer/services/toast'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { SkillSearchResult, SkillSearchSource } from '@shared/types/skill'
 import { buildGithubSkillResult } from '@shared/utils/skillMarketplace'
 
@@ -31,14 +32,17 @@ type Props = {
   onOpenChange: (open: boolean) => void
 }
 
-const SOURCE_LABELS: Record<SkillSearchSource, string> = {
+const SOURCE_LABELS: Record<Exclude<SkillSearchSource, 'zhishu'>, string> = {
   'skills.sh': 'skills.sh',
   'claude-plugins.dev': 'claude-plugins.dev',
   'clawhub.ai': 'clawhub.ai',
   github: 'GitHub'
 }
-const SEARCH_SOURCES = Object.keys(SOURCE_LABELS) as SkillSearchSource[]
-const DEFAULT_SEARCH_SOURCE: SkillSearchSource = 'skills.sh'
+// The Zhishu build searches only the site's skill square; a GitHub link still installs any skill.
+const SEARCH_SOURCES: SkillSearchSource[] = isZhishuManaged()
+  ? ['zhishu', 'github']
+  : (Object.keys(SOURCE_LABELS) as SkillSearchSource[])
+const DEFAULT_SEARCH_SOURCE: SkillSearchSource = isZhishuManaged() ? 'zhishu' : 'skills.sh'
 const SEARCH_DEBOUNCE_MS = 300
 const SKILL_SEARCH_RESULT_ROW_ESTIMATE_PX = 64
 
@@ -187,14 +191,16 @@ export function SkillMarketplaceDialog({ open, onOpenChange }: Props) {
                 size="sm"
                 aria-label={t('library.skill_marketplace.source_label')}
                 className="w-[184px] shrink-0">
-                <SelectValue>{SOURCE_LABELS[activeSource]}</SelectValue>
+                <SelectValue>
+                  {activeSource === 'zhishu' ? t('zhishu.skills.title') : SOURCE_LABELS[activeSource]}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {SEARCH_SOURCES.map((source) => {
                   const count = sourceCounts.get(source) ?? 0
                   return (
                     <SelectItem key={source} value={source}>
-                      {SOURCE_LABELS[source]}
+                      {source === 'zhishu' ? t('zhishu.skills.title') : SOURCE_LABELS[source]}
                       {count > 0 ? (
                         <span className="text-foreground-tertiary text-xs tabular-nums">{count}</span>
                       ) : null}

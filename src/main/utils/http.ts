@@ -1,9 +1,11 @@
 import { normalizeHeaders } from '@ai-sdk/provider-utils'
 
+import { APP_LATIN_NAME, isZhishuManaged, ZHISHU_DEFAULT_SITE } from '@shared/data/presets/zhishu'
+
 export const defaultAppHeaders = () => {
   return {
-    'HTTP-Referer': 'https://cherry-ai.com',
-    'X-Title': 'Cherry Studio'
+    'HTTP-Referer': isZhishuManaged() ? ZHISHU_DEFAULT_SITE : 'https://cherry-ai.com',
+    'X-Title': APP_LATIN_NAME
   }
 }
 

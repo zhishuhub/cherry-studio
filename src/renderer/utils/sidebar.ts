@@ -5,6 +5,7 @@ import {
   type SidebarShortcutItem,
   type SidebarShortcutTarget
 } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { CONVERSATION_ROUTES, conversationRouteUrl } from '@shared/utils/conversationRoute'
 
 /**
@@ -112,7 +113,14 @@ export type SidebarApp = SidebarAppDefinition<SidebarAppId>
 
 export const SIDEBAR_APPS: readonly SidebarApp[] = SIDEBAR_APP_DEFINITIONS
 
-const SIDEBAR_APP_BY_ID: Record<SidebarAppId, SidebarApp> = SIDEBAR_APPS.reduce(
+/** Apps the Zhishu build leaves out: mini app webs and the knowledge base. */
+const ZHISHU_HIDDEN_APP_IDS = new Set<SidebarAppId>(['mini_app', 'knowledge'])
+/** The apps this build shows; lookups below go through it, so hidden apps resolve to nothing. */
+const VISIBLE_APPS: readonly SidebarApp[] = isZhishuManaged()
+  ? SIDEBAR_APPS.filter((app) => !ZHISHU_HIDDEN_APP_IDS.has(app.id))
+  : SIDEBAR_APPS
+
+const SIDEBAR_APP_BY_ID: Record<SidebarAppId, SidebarApp> = VISIBLE_APPS.reduce(
   (acc, app) => {
     acc[app.id] = app
     return acc
@@ -137,7 +145,7 @@ export function tabBelongsToApp(app: SidebarApp, url: string): boolean {
  * 侧边栏支持的完整菜单顺序。
  * Preference 默认值可能不包含新菜单，管理态列表仍需要覆盖当前全部支持项。
  */
-export const SIDEBAR_FAVORITE_ORDER: SidebarAppId[] = SIDEBAR_APPS.map((app) => app.id)
+export const SIDEBAR_FAVORITE_ORDER: SidebarAppId[] = VISIBLE_APPS.map((app) => app.id)
 
 const sidebarFavoriteSet = new Set<SidebarAppId>(SIDEBAR_FAVORITE_ORDER)
 
@@ -148,7 +156,7 @@ export function getSidebarMenuPath(favorite: SidebarAppId, defaultPaintingProvid
 }
 
 export function resolveSidebarActiveItem(url: string): SidebarAppId | '' {
-  const match = SIDEBAR_APPS.find((app) => (app.exactRouteFocus ? url === app.routePrefix : tabBelongsToApp(app, url)))
+  const match = VISIBLE_APPS.find((app) => (app.exactRouteFocus ? url === app.routePrefix : tabBelongsToApp(app, url)))
   return match?.id ?? ''
 }
 

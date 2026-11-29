@@ -1,0 +1,175 @@
+import * as z from 'zod'
+
+import type { SkillSearchResult } from '@shared/types/skill'
+
+import { defineRoute } from '../define'
+
+/**
+ * Zhishu Workbench account IPC. The main process owns the browser sign-in (PKCE with a
+ * loopback callback) and the single locked `zhishu` provider row that stores the account.
+ */
+
+const zhishuStatusSchema = z.object({
+  /** False in upstream builds; the renderer then keeps the original Cherry Studio flows. */
+  managed: z.boolean(),
+  loggedIn: z.boolean(),
+  /** Site the account belongs to, or the default site before the first sign-in. */
+  site: z.string(),
+  userName: z.string()
+})
+
+const zhishuLoginResultSchema = z.object({
+  status: zhishuStatusSchema,
+  /** The site's recommended chat model id, empty when the site has none. */
+  defaultModel: z.string()
+})
+
+const zhishuUpdateInfoSchema = z.object({
+  current: z.string(),
+  /** Empty when the site could not be reached. */
+  latest: z.string(),
+  updateAvailable: z.boolean(),
+  /** App page on the site where the new installer is downloaded. */
+  pageUrl: z.string()
+})
+
+const zhishuBalanceSchema = z.object({
+  /** What the account can still spend, in the site's own currency or points; empty when it could not be read. */
+  display: z.string(),
+  /** The site says the balance is running low (under about one US dollar). */
+  low: z.boolean()
+})
+
+/** A value the user fills in before installing; `token` (`__NAME__`) marks where it goes in the install text. */
+const zhishuSkillInputSchema = z.object({
+  token: z.string(),
+  label: z.string(),
+  placeholder: z.string().nullish(),
+  required: z.boolean().nullish(),
+  secret: z.boolean().nullish(),
+  help: z.string().nullish(),
+  empty_fallback: z.string().nullish(),
+  auto_provision: z.string().nullish()
+})
+
+/** What the app installs directly: GitHub skill folders for a Skill card, the server for an MCP card. */
+const zhishuDesktopInstallSchema = z.object({
+  skill_dirs: z.array(z.string()).nullish(),
+  mcp: z
+    .object({
+      type: z.enum(['stdio', 'streamable_http']),
+      command: z.string().nullish(),
+      args: z.array(z.string()).nullish(),
+      env: z.record(z.string(), z.string()).nullish(),
+      url: z.string().nullish(),
+      headers: z.record(z.string(), z.string()).nullish(),
+      timeout_sec: z.number().nullish()
+    })
+    .nullish()
+})
+
+/** One card of the site's skill square (`GET /api/skill/catalog`): a Skill or an MCP server. */
+export const zhishuSkillCardSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['skill', 'mcp']),
+  configuration_name: z.string(),
+  category: z.string(),
+  title: z.string(),
+  highlight: z.string().nullish(),
+  summary: z.string(),
+  example: z.string().nullish(),
+  necessity: z.string().nullish(),
+  prerequisite: z.string().nullish(),
+  repo_url: z.string(),
+  source_owner: z.string().nullish(),
+  license: z.string().nullish(),
+  tags: z.array(z.string()).nullish(),
+  estimated_minutes_min: z.number().nullish(),
+  estimated_minutes_max: z.number().nullish(),
+  inputs: z.array(zhishuSkillInputSchema).nullish(),
+  /** Step-by-step install text written for an AI agent; the site has already filled in its own address. */
+  install_prompt: z.string(),
+  // A format this build does not know leaves the card to its install prompt instead of dropping it.
+  desktop_install: zhishuDesktopInstallSchema.nullish().catch(null),
+  is_new: z.boolean().nullish(),
+  is_hot: z.boolean().nullish()
+})
+
+/** What the account spent today and this month, formatted by the site; empty when it could not be read. */
+const zhishuSpendSchema = z.object({ today: z.string(), month: z.string() })
+
+const zhishuImageKeySchema = z.object({ apiKey: z.string(), baseUrl: z.string(), model: z.string() })
+
+// `search` and `image` are not CLIs: the keys Zhishu Search and the painting page run on.
+const zhishuToolKeyInputSchema = z.object({
+  tool: z.enum(['codex', 'claude', 'gemini', 'deepseek', 'grok', 'search', 'image'])
+})
+
+/**
+ * The site's per-tool key, bound to that model family's group (the one its one-click setup writes); spend is split
+ * per tool.
+ */
+const zhishuToolKeySchema = z.object({
+  apiKey: z.string(),
+  baseUrl: z.string(),
+  /** The model the site's one-click setup writes for this tool. */
+  model: z.string(),
+  /** Enabled models of the tool key's group, the ones this key can call. */
+  models: z.array(z.string()),
+  /** Claude only: the model behind each Claude Code tier. */
+  roles: z
+    .object({ opus: z.string(), sonnet: z.string(), haiku: z.string(), fable: z.string(), default: z.string() })
+    .optional()
+})
+
+const zhishuSkillCatalogSchema = z.object({
+  cards: z.array(zhishuSkillCardSchema),
+  categories: z.array(z.object({ id: z.string(), name: z.string() }))
+})
+
+export type ZhishuStatus = z.infer<typeof zhishuStatusSchema>
+export type ZhishuLoginResult = z.infer<typeof zhishuLoginResultSchema>
+export type ZhishuUpdateInfo = z.infer<typeof zhishuUpdateInfoSchema>
+export type ZhishuBalance = z.infer<typeof zhishuBalanceSchema>
+export type ZhishuSkillInput = z.infer<typeof zhishuSkillInputSchema>
+export type ZhishuSkillCard = z.infer<typeof zhishuSkillCardSchema>
+export type ZhishuSkillCatalog = z.infer<typeof zhishuSkillCatalogSchema>
+export type ZhishuImageKey = z.infer<typeof zhishuImageKeySchema>
+export type ZhishuSpend = z.infer<typeof zhishuSpendSchema>
+export type ZhishuTool = z.infer<typeof zhishuToolKeyInputSchema>['tool']
+export type ZhishuToolKey = z.infer<typeof zhishuToolKeySchema>
+
+export const zhishuRequestSchemas = {
+  /** With `verify`, a key the site has revoked is dropped and the status turns logged-out. */
+  'zhishu.get_status': defineRoute({ input: z.object({ verify: z.boolean() }), output: zhishuStatusSchema }),
+  /** Opens the site's authorize page in the browser and waits until the user comes back. */
+  'zhishu.login': defineRoute({ input: z.object({ site: z.string() }), output: zhishuLoginResultSchema }),
+  /** Signs in with the account name (or email) and password, for users who prefer not to switch to the browser. */
+  'zhishu.password_login': defineRoute({
+    input: z.object({ site: z.string(), username: z.string(), password: z.string() }),
+    output: zhishuLoginResultSchema
+  }),
+  'zhishu.cancel_login': defineRoute({ input: z.void(), output: z.void() }),
+  'zhishu.logout': defineRoute({ input: z.void(), output: zhishuStatusSchema }),
+  'zhishu.check_update': defineRoute({ input: z.void(), output: zhishuUpdateInfoSchema }),
+  'zhishu.get_balance': defineRoute({ input: z.void(), output: zhishuBalanceSchema }),
+  'zhishu.get_spend': defineRoute({ input: z.void(), output: zhishuSpendSchema }),
+  /** The site's skill square; cards that fail validation are left out. */
+  'zhishu.get_skill_catalog': defineRoute({ input: z.void(), output: zhishuSkillCatalogSchema }),
+  /** Counts an install (or a copied install prompt) towards the card's popularity on the site. */
+  'zhishu.report_skill_install': defineRoute({ input: z.object({ id: z.string() }), output: z.void() }),
+  /** Skill search in this build: the skill square's installable skills that match the keywords. */
+  'zhishu.search_skills': defineRoute({
+    input: z.object({ query: z.string() }),
+    output: z.custom<SkillSearchResult[]>()
+  }),
+  /** A key for the site's image models, for skills that generate images; the site reuses one per account. */
+  'zhishu.get_image_key': defineRoute({ input: z.void(), output: zhishuImageKeySchema }),
+  /** The key a code tool's config is written with; cached per tool for a while and until sign-out. */
+  'zhishu.get_tool_key': defineRoute({ input: zhishuToolKeyInputSchema, output: zhishuToolKeySchema })
+}
+
+export type ZhishuEventSchemas = {
+  /** The site no longer accepts the key (for example it was revoked); windows go back to the login page. */
+  'zhishu.signed_out': ZhishuStatus
+}

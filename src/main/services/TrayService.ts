@@ -12,6 +12,7 @@ import { getNormalizedExecutablePath } from '@main/core/preboot/userDataLocation
 import { t } from '@main/i18n'
 import { getApplicationId } from '@main/utils/appEdition'
 import { isRunningWindowsExecutableSigned } from '@main/utils/windowsExecutableSignature'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import icon from '../../../build/tray_icon.png?asset'
 import iconDark from '../../../build/tray_icon_dark.png?asset'
@@ -79,7 +80,7 @@ export class TrayService extends BaseService implements Activatable {
       this.tray.setContextMenu(this.contextMenu)
     }
 
-    this.tray.setToolTip('Cherry Studio')
+    this.tray.setToolTip(isZhishuManaged() ? '智枢工作台' : 'Cherry Studio')
 
     this.tray.on('right-click', () => {
       if (this.contextMenu) {

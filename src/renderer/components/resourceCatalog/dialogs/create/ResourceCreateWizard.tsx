@@ -27,6 +27,7 @@ import {
 } from '@shared/ai/agentHeartbeat'
 import { AGENT_RUNTIME_CAPABILITIES } from '@shared/ai/agentRuntimeCapabilities'
 import { DEFAULT_ASSISTANT_CREATE_AVATAR } from '@shared/ai/assistantCreateDto'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { McpServer } from '@shared/data/types/mcpServer'
 import type { UniqueModelId } from '@shared/data/types/model'
 
@@ -348,7 +349,9 @@ export function ResourceCreateWizard({
     const basic = { id: 'basic' as const, label: t('library.config.dialogs.create.step.basic') }
     const systemPrompt = { id: 'system-prompt' as const, label: t('library.config.prompt.label') }
     const knowledge = { id: 'knowledge' as const, label: t('library.config.dialogs.create.step.knowledge') }
-    if (kind === 'assistant') return [basic, systemPrompt, knowledge]
+    // The Zhishu build hides the knowledge base.
+    const knowledgeStep = isZhishuManaged() ? [] : [knowledge]
+    if (kind === 'assistant') return [basic, systemPrompt, ...knowledgeStep]
 
     const tools = { id: 'tools' as const, label: t('library.config.dialogs.edit.tools_tab') }
     const capability = { id: 'capability' as const, label: t('library.config.dialogs.create.step.capability') }
@@ -360,7 +363,7 @@ export function ResourceCreateWizard({
       basic,
       tools,
       ...(caps.skills ? [capability] : []),
-      ...(caps.knowledgeBases ? [knowledge] : []),
+      ...(caps.knowledgeBases ? knowledgeStep : []),
       ...(caps.mcp ? [mcp] : []),
       channels,
       advanced

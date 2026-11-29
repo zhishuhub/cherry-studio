@@ -26,6 +26,7 @@ import { trackSubscriptionEntryView } from '@renderer/services/cherryCloudSubscr
 import { openSettingsTab } from '@renderer/services/mainWindowNavigation'
 import { toast } from '@renderer/services/toast'
 import { isMac } from '@renderer/utils/platform'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { HelpMenu } from '../layout/HelpMenu'
 import { AppUpdateButton } from '../layout/ShellTabBarActions'
@@ -193,7 +194,10 @@ export default function Sidebar({
           onNotificationsOpen={() => {
             openingNotificationsRef.current = true
           }}>
-          <HelpMenu onFeedbackClick={handleOpenFeedback} onRequestClose={() => handleUserMenuOpenChange(false)} />
+          {/* Help points at upstream docs, release notes and feedback; Zhishu Workbench has none of them. */}
+          {!isZhishuManaged() && (
+            <HelpMenu onFeedbackClick={handleOpenFeedback} onRequestClose={() => handleUserMenuOpenChange(false)} />
+          )}
         </UserAccountPanel>
       </PopoverContent>
     ) : null

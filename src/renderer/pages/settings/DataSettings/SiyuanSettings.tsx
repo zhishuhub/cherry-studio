@@ -15,6 +15,7 @@ import { useTheme } from '@renderer/hooks/useTheme'
 import { settingsControlClasses } from '@renderer/pages/settings/settingsStyles'
 import { toast } from '@renderer/services/toast'
 import { openExternalWebsite } from '@renderer/services/website'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 const logger = loggerService.withContext('SiyuanSettings')
 
@@ -107,7 +108,8 @@ const SiyuanSettings: FC = () => {
             content={t('settings.data.siyuan.token.help')}
             placement="left"
             iconProps={{ className: 'text-text-2 cursor-pointer' }}
-            onClick={handleSiyuanHelpClick}
+            // The click opens the upstream docs.
+            onClick={isZhishuManaged() ? undefined : handleSiyuanHelpClick}
           />
         </SettingRowTitle>
         <RowFlex className={`${settingsControlClasses.text} items-center gap-2`}>

@@ -54,6 +54,7 @@ import { voiceHandlers } from './voice'
 import { webSearchHandlers } from './webSearch'
 import { webviewHandlers } from './webview'
 import { windowHandlers } from './window'
+import { zhishuHandlers } from './zhishu'
 
 /**
  * Global request handler map — exactly one handler per declared route, exhaustive
@@ -117,5 +118,6 @@ export const ipcHandlers: IpcHandlersFor<IpcRequestSchemas> = {
   ...trashHandlers,
   ...webSearchHandlers,
   ...webviewHandlers,
-  ...windowHandlers
+  ...windowHandlers,
+  ...zhishuHandlers
 }

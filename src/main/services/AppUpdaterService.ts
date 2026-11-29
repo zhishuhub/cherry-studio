@@ -17,10 +17,13 @@ import { isWin } from '@main/core/platform'
 import { WindowType } from '@main/core/window/types'
 import { getAppLanguage, t } from '@main/i18n'
 import { regionService } from '@main/services/RegionService'
+import { zhishuAccountService } from '@main/services/zhishu/ZhishuAccountService'
+import { createZhishuUpdateProvider } from '@main/services/zhishu/zhishuUpdateProvider'
 import { getAppEdition } from '@main/utils/appEdition'
 import { generateUserAgent, getClientId } from '@main/utils/systemInfo'
 import type { RetryPolicy } from '@shared/data/api/schemas/jobs'
 import { UpgradeChannel } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { IpcError, IpcErrorCode } from '@shared/ipc/errors/IpcError'
 import type { AppUpdaterNotAvailablePayload } from '@shared/ipc/schemas/app'
 import type { OutputFor } from '@shared/ipc/types'
@@ -147,6 +150,8 @@ export class AppUpdaterService extends BaseService {
   private updateCheckResult: UpdateCheckResult | null = null
   // Consecutive scheduled-check failures, drives backoff; reset on success.
   private updateCheckFailures = 0
+  // Zhishu Workbench: the version whose installer finished downloading in this session.
+  private zhishuDownloadedVersion: string | null = null
 
   protected async onInit(): Promise<void> {
     autoUpdater.logger = logger as Logger
@@ -188,8 +193,8 @@ export class AppUpdaterService extends BaseService {
     })
 
     // Development builds skip automatic checks but still support manual checks.
-    // Portable builds do not perform update checks.
-    if (!app.isPackaged || this.isPortable()) {
+    // Portable builds do not perform update checks. Zhishu Workbench installs updates in place on Windows only.
+    if (!app.isPackaged || this.isPortable() || (isZhishuManaged() && !isWin)) {
       return
     }
     this.scheduleNextUpdateCheck(INITIAL_CHECK_DELAY_MS)
@@ -274,6 +279,7 @@ export class AppUpdaterService extends BaseService {
     this.registerDisposable(() => autoUpdater.removeListener('download-progress', onDownloadProgress))
 
     const onUpdateDownloaded = (releaseInfo: UpdateInfo) => {
+      if (isZhishuManaged()) this.zhishuDownloadedVersion = releaseInfo.version
       const processedReleaseInfo = this.processReleaseInfo(releaseInfo)
       application.get('IpcApiService').broadcastToType(WindowType.Main, 'app.updater.downloaded', processedReleaseInfo)
       logger.info('update downloaded', processedReleaseInfo)
@@ -324,6 +330,7 @@ export class AppUpdaterService extends BaseService {
   }
 
   private async fetchReleaseHistory(): Promise<ReleaseNotesEntry[] | null> {
+    if (isZhishuManaged()) return null
     try {
       const { updateHeaders } = await this.getUpdateRequest()
       const response = await net.fetch(RELEASE_HISTORY_URL, {
@@ -358,7 +365,7 @@ export class AppUpdaterService extends BaseService {
     | { status: 'current'; currentVersion: string }
     | { status: 'available'; currentVersion: string; version: string }
   > {
-    if (this.isPortable()) return { status: 'unsupported' }
+    if (this.isPortable() || isZhishuManaged()) return { status: 'unsupported' }
     const { currentVersion, updateChannel, updateHeaders } = await this.getUpdateRequest()
     const updater = new ReleaseNotesUpdater()
     updater.logger = logger as Logger
@@ -376,6 +383,7 @@ export class AppUpdaterService extends BaseService {
   }
 
   public async getLatestReleaseNotes(): Promise<ReleaseNotesEntry | null> {
+    if (isZhishuManaged()) return null
     try {
       const { updateChannel, updateHeaders } = await this.getUpdateRequest()
       const updater = new ReleaseNotesUpdater()
@@ -464,7 +472,19 @@ export class AppUpdaterService extends BaseService {
       }
     }
 
-    await this.configureUpdaterForCheck()
+    if (isZhishuManaged()) {
+      // A downloaded installer waits for the restart: a new check would sign a new link and download it again.
+      if (this.zhishuDownloadedVersion) {
+        return { currentVersion: app.getVersion(), updateInfo: this.updateCheckResult?.updateInfo ?? null }
+      }
+      // Zhishu Workbench never talks to the upstream feed: its site offers the installer, Windows only.
+      const update = isWin ? await zhishuAccountService.getInstallerUpdate() : null
+      if (!update) return { currentVersion: app.getVersion(), updateInfo: null }
+      autoUpdater.disableDifferentialDownload = true
+      autoUpdater.setFeedURL(createZhishuUpdateProvider(update))
+    } else {
+      await this.configureUpdaterForCheck()
+    }
 
     this.updateCheckResult = await autoUpdater.checkForUpdates()
     logger.info(

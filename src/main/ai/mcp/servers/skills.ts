@@ -9,7 +9,9 @@ import { loggerService } from '@logger'
 import { skillRelativePath, skillRoot, verifyMcpSkillFile } from '@main/ai/skills/mcpSkillContent'
 import { skillService } from '@main/ai/skills/SkillService'
 import { t } from '@main/i18n'
+import { searchZhishuSkills } from '@main/services/zhishu/zhishuSkillCatalog'
 import { resolveMcpSourceSkillAccess } from '@shared/ai/tools/mcpSourcePolicy'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { buildGithubSkillResult, searchSkillMarketplaces } from '@shared/utils/skillMarketplace'
 
 const logger = loggerService.withContext('McpServer:Skills')
@@ -53,15 +55,19 @@ export function createSkillsServer(agentId: string, sessionId?: string): McpServ
       // A GitHub SKILL.md URL already identifies exactly one skill, so the registries have nothing to
       // add — and a skill they never indexed is only reachable this way.
       const githubResult = buildGithubSkillResult(query)
+      const keywords = query.replace(/[-_]+/g, ' ').trim()
+      // The Zhishu build searches the site's reviewed skill square instead of the public registries.
       const results = githubResult
         ? [githubResult]
-        : await searchSkillMarketplaces(query.replace(/[-_]+/g, ' ').trim(), fetchMarketplaceJson, (source, error) => {
-            logger.warn('Skill marketplace search source failed', {
-              agentId,
-              source,
-              error: error instanceof Error ? error.message : String(error)
+        : isZhishuManaged()
+          ? await searchZhishuSkills(keywords)
+          : await searchSkillMarketplaces(keywords, fetchMarketplaceJson, (source, error) => {
+              logger.warn('Skill marketplace search source failed', {
+                agentId,
+                source,
+                error: error instanceof Error ? error.message : String(error)
+              })
             })
-          })
 
       if (results.length === 0) {
         return { content: [{ type: 'text', text: `No installable skills found for "${query}".` }] }

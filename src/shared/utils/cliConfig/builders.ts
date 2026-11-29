@@ -1,4 +1,11 @@
-import { CHERRY_PROVIDER_PREFIX, OPENCODE_SCHEMA } from './constants'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+
+import {
+  CHERRY_PROVIDER_PREFIX,
+  OPENCODE_SCHEMA,
+  ZHISHU_CODEX_PROVIDER_ID,
+  ZHISHU_CODEX_PROVIDER_NAME
+} from './constants'
 import {
   applyManagedJsonSettings,
   applyWritableTomlSettings,
@@ -75,14 +82,18 @@ function resolveCodexProviderDisplayName(providerName: string, remoteCompaction:
 
 export function buildCodexConfig(
   existingToml: Record<string, any>,
-  resolved: { baseUrl: string; providerName: string; model: string },
+  resolved: { baseUrl: string; providerName: string; model: string; apiKey?: string },
   options: Record<string, any>
 ): Record<string, any> {
   const isValidTokenCount = (value: unknown): value is number =>
     typeof value === 'number' && Number.isSafeInteger(value) && value > 0
   const existingWindow = existingToml.model_context_window
   const existingCompaction = existingToml.model_auto_compact_token_limit
-  const providerKey = `${CHERRY_PROVIDER_PREFIX}${resolved.providerName.replace(/\./g, '-')}`
+  // The Zhishu build writes the site's one-click provider: key inline, so auth.json and a ChatGPT login stay untouched.
+  const zhishu = isZhishuManaged()
+  const providerKey = zhishu
+    ? ZHISHU_CODEX_PROVIDER_ID
+    : `${CHERRY_PROVIDER_PREFIX}${resolved.providerName.replace(/\./g, '-')}`
   const preservedProviders = omitKeysByPrefix(asRecord(existingToml.model_providers), CHERRY_PROVIDER_PREFIX)
   const merged: Record<string, any> = {
     ...existingToml,
@@ -90,12 +101,22 @@ export function buildCodexConfig(
     model_provider: providerKey,
     model_providers: {
       ...preservedProviders,
-      [providerKey]: {
-        name: resolveCodexProviderDisplayName(resolved.providerName, options.remoteCompaction === true),
-        base_url: normalizeUrl(resolved.baseUrl),
-        wire_api: 'responses',
-        requires_openai_auth: true
-      }
+      [providerKey]: zhishu
+        ? {
+            name: ZHISHU_CODEX_PROVIDER_NAME,
+            base_url: normalizeUrl(resolved.baseUrl),
+            wire_api: 'responses',
+            ...(resolved.apiKey ? { experimental_bearer_token: resolved.apiKey } : {}),
+            requires_openai_auth: false,
+            // The site's marker for Codex's native image generation; the bearer token stays the credential.
+            http_headers: { 'x-openai-actor-authorization': ZHISHU_CODEX_PROVIDER_ID }
+          }
+        : {
+            name: resolveCodexProviderDisplayName(resolved.providerName, options.remoteCompaction === true),
+            base_url: normalizeUrl(resolved.baseUrl),
+            wire_api: 'responses',
+            requires_openai_auth: true
+          }
     }
   }
   if (isValidTokenCount(options.contextWindow)) merged.model_context_window = options.contextWindow

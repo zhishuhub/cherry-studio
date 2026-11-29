@@ -1,11 +1,11 @@
 import { Outlet, useLocation, useNavigate } from '@tanstack/react-router'
-import { Search, Wrench } from 'lucide-react'
-import type { CSSProperties, FC, MouseEvent } from 'react'
+import { Search, SlidersHorizontal, Wrench } from 'lucide-react'
+import type { CSSProperties, FC, MouseEvent, ReactNode } from 'react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge, MenuDivider, MenuItem, MenuList, PageHeader, ScrollArea, Tooltip } from '@cherrystudio/ui'
-import { BUILTIN_TOOLS_GROUP_KEY, settingsMenu } from '@renderer/components/settingsMenu'
+import { ADVANCED_GROUP_KEY, BUILTIN_TOOLS_GROUP_KEY, settingsMenu } from '@renderer/components/settingsMenu'
 import useMacTransparentWindow from '@renderer/hooks/useMacTransparentWindow'
 import SettingsFocusScroll from '@renderer/pages/settings/settingsSearch/SettingsFocusScroll'
 import SettingsFocusUrl from '@renderer/pages/settings/settingsSearch/SettingsFocusUrl'
@@ -22,7 +22,13 @@ import {
 import { openExternalWebsite } from '@renderer/services/website'
 import { cn } from '@renderer/utils/style'
 
-const builtinTools = settingsMenu.filter((item) => item.groupKey === BUILTIN_TOOLS_GROUP_KEY)
+/** Groups shown as one menu entry that opens a second column listing their pages. */
+const foldedGroups: { key: string; icon: ReactNode; items: typeof settingsMenu }[] = [
+  { key: BUILTIN_TOOLS_GROUP_KEY, icon: <Wrench /> },
+  { key: ADVANCED_GROUP_KEY, icon: <SlidersHorizontal /> }
+]
+  .map((group) => ({ ...group, items: settingsMenu.filter((item) => item.groupKey === group.key) }))
+  .filter((group) => group.items.length > 0)
 
 const SettingsPage: FC = () => {
   const location = useLocation()
@@ -40,7 +46,7 @@ const SettingsPage: FC = () => {
   }, [pathname])
 
   const isActive = (path: string) => pathname === path || pathname.startsWith(`${path}/`)
-  const activeBuiltinTool = builtinTools.some((item) => isActive(item.route))
+  const activeGroup = foldedGroups.find((group) => group.items.some((item) => isActive(item.route)))
   const go = (path: string) => navigate({ to: path })
 
   const openExternalLink = (event: MouseEvent<HTMLDivElement>) => {
@@ -92,16 +98,17 @@ const SettingsPage: FC = () => {
             <ScrollArea className="min-h-0 flex-1 select-none">
               <MenuList className={settingsSubmenuListClassName}>
                 {settingsMenu.map((item, index) => {
-                  if (item.groupKey === BUILTIN_TOOLS_GROUP_KEY) {
-                    if (item !== builtinTools[0]) return null
+                  const folded = foldedGroups.find((group) => group.key === item.groupKey)
+                  if (folded) {
+                    if (item !== folded.items[0]) return null
                     return (
                       <MenuItem
                         key={item.route}
                         className={settingsSubmenuItemClassName}
                         labelClassName={settingsSubmenuItemLabelClassName}
-                        icon={<Wrench />}
-                        label={t(BUILTIN_TOOLS_GROUP_KEY)}
-                        active={activeBuiltinTool}
+                        icon={folded.icon}
+                        label={t(folded.key)}
+                        active={activeGroup === folded}
                         onClick={() => go(item.route)}
                       />
                     )
@@ -147,14 +154,12 @@ const SettingsPage: FC = () => {
             </ScrollArea>
           </div>
           <div className="flex h-full min-h-0 min-w-0 flex-1">
-            {activeBuiltinTool && (
-              <nav
-                aria-label={t(BUILTIN_TOOLS_GROUP_KEY)}
-                className={cn('flex flex-col', settingsSubmenuScrollClassName)}>
-                <PageHeader title={t(BUILTIN_TOOLS_GROUP_KEY)} />
+            {activeGroup && (
+              <nav aria-label={t(activeGroup.key)} className={cn('flex flex-col', settingsSubmenuScrollClassName)}>
+                <PageHeader title={t(activeGroup.key)} />
                 <ScrollArea className="min-h-0 flex-1">
                   <MenuList className={settingsSubmenuListClassName}>
-                    {builtinTools.map((tool) => (
+                    {activeGroup.items.map((tool) => (
                       <MenuItem
                         key={tool.route}
                         className={settingsSubmenuItemClassName}

@@ -30,6 +30,7 @@ import { toast } from '@renderer/services/toast'
 import { parseAppRouteUrl } from '@renderer/utils/appRouteUrl'
 import type { SidebarAppId } from '@renderer/utils/sidebar'
 import { createSidebarShortcutTarget, getSidebarMenuPath, SIDEBAR_SHORTCUT_PROVIDER_IDS } from '@renderer/utils/sidebar'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { MiniApp as MiniAppType } from '@shared/data/types/miniApp'
 
 const LAUNCHPAD_GRID_CLASS = 'grid grid-cols-[repeat(auto-fit,minmax(max(92px,calc((100%_-_40px)/6)),1fr))] gap-2 px-2'
@@ -230,7 +231,7 @@ export default function LaunchpadPage() {
     setOrderedMiniApps((prev) => (sameMiniAppItems(prev, sortedMiniApps) ? prev : sortedMiniApps))
   }, [sortedMiniApps])
 
-  const launchpadMiniAppsVisible = orderedMiniApps.length > 0
+  const launchpadMiniAppsVisible = !isZhishuManaged() && orderedMiniApps.length > 0
 
   const handleAppsSortEnd = useCallback(
     ({ oldIndex, newIndex }: { oldIndex: number; newIndex: number }) => {

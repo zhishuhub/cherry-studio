@@ -9,6 +9,7 @@ import { type Activatable, BaseService, Injectable, Phase, ServicePhase } from '
 import { getAppEdition } from '@main/utils/appEdition'
 import { isDataCollectionConsented } from '@main/utils/privacyConsent'
 import { generateUserAgent, getClientId } from '@main/utils/systemInfo'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { APP_NAME } from '@shared/utils/constants'
 
 const logger = loggerService.withContext('AnalyticsService')
@@ -77,10 +78,12 @@ export class AnalyticsService extends BaseService implements Activatable {
 
   private refreshDesiredEnabled(): void {
     const preferenceService = application.get('PreferenceService')
-    this.desiredEnabled = isDataCollectionConsented(
+    const consented = isDataCollectionConsented(
       preferenceService.get('app.privacy.data_collection.enabled'),
       preferenceService.get('app.privacy.policy_version')
     )
+    // Zhishu Workbench never sends usage data to the upstream analytics projects.
+    this.desiredEnabled = consented && !isZhishuManaged()
     this.reconciler.request()
   }
 

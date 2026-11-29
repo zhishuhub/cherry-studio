@@ -293,6 +293,8 @@ export const WEB_SEARCH_PROVIDER_TYPES = ['api', 'mcp'] as const
 export type WebSearchProviderType = (typeof WEB_SEARCH_PROVIDER_TYPES)[number]
 
 export const WEB_SEARCH_PROVIDER_IDS = [
+  // Zhishu build only: the site's GPT searching with its built-in web search.
+  'zhishu',
   'zhipu',
   'tavily',
   'searxng',
@@ -313,7 +315,7 @@ export const WEB_SEARCH_PROVIDER_IDS = [
   'searchapi',
   'serpkite',
   'duckduckgo'
-] as const satisfies readonly (RemoteProviderId | 'fetch' | 'duckduckgo')[]
+] as const satisfies readonly (RemoteProviderId | 'fetch' | 'duckduckgo' | 'zhishu')[]
 
 export type WebSearchProviderId = (typeof WEB_SEARCH_PROVIDER_IDS)[number]
 

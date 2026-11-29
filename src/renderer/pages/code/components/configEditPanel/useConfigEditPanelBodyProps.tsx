@@ -7,12 +7,16 @@ import { CherryCloudModelSelector as ModelSelector } from '@renderer/components/
 import { useCloseBeforeAction } from '@renderer/hooks/useCloseBeforeAction'
 import { getProviderDisplayName, useProviderApiKeys } from '@renderer/hooks/useProvider'
 import { useTheme } from '@renderer/hooks/useTheme'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+import { createUniqueModelId, parseUniqueModelId } from '@shared/data/types/model'
 import type { ApiKeyEntry } from '@shared/data/types/provider'
 import { CodeCli, isApiGatewayProviderId } from '@shared/types/codeCli'
 
+import { useZhishuToolKey } from '../../hooks/useZhishuToolKey'
 import type { ConfigEditDialogBodyProps } from './ConfigEditDialogBody'
 import { ModelSelectorTrigger } from './ModelSelectorTrigger'
 import { renderClaudeDetailedModelSlot, renderToolFields } from './toolFieldRenderer'
+import { ConfigSelect, withCurrentOption } from './tools/ConfigFieldPrimitives'
 import type { ConfigEditPanelProps } from './types'
 import { useConfigDraftController } from './useConfigDraftController'
 
@@ -37,15 +41,25 @@ export function useConfigEditPanelBodyProps({
   const providerIcon = useIcon(resolveProviderIconRef(provider.id))
   const onSettingsNavigate = useCloseBeforeAction(onClose)
   const isGateway = isApiGatewayProviderId(provider.id)
+  const zhishu = useZhishuToolKey(cliTool, provider.id)
 
   // The gateway id has no DataApi api-keys record (the query 404s); feed the gateway secret directly
   // so the managed/foreign match resolves against the real key and the initial-load gate isn't stalled.
+  // The Zhishu build likewise matches against the per-tool key its configs are written with.
   const apiKeys: ApiKeyEntry[] | undefined = isGateway
     ? gateway?.apiKey
       ? [{ id: 'gateway', key: gateway.apiKey, isEnabled: true }]
       : []
-    : apiKeysData?.keys
+    : zhishu.applies
+      ? zhishu.toolKey
+        ? [{ id: 'zhishu-tool', key: zhishu.toolKey.apiKey, isEnabled: true }]
+        : zhishu.failed
+          ? []
+          : undefined
+      : apiKeysData?.keys
   const modelsById = isGateway ? gatewayModels : undefined
+  const zhishuToolModelOptions = (zhishu.toolKey?.models ?? []).map((model) => ({ value: model, label: model }))
+  const draftRawModelId = draft.modelId ? parseUniqueModelId(draft.modelId).modelId : undefined
 
   const {
     draft,
@@ -85,24 +99,35 @@ export function useConfigEditPanelBodyProps({
     <>
       {unknownCliConfigModelHint}
       {unknownCliConfigModelHint && <div className="h-2" />}
-      <ModelSelector
-        showSubscriptionOffers={false}
-        includeAgentOnlyModels
-        multiple={false}
-        selectionType="id"
-        value={draft.modelId}
-        onSelect={onModelSelect}
-        filter={modelFilter}
-        showTagFilter
-        onSettingsNavigate={onSettingsNavigate}
-        trigger={
-          <ModelSelectorTrigger
-            aria-label={t('code.model_selection')}
-            value={draft.modelId}
-            placeholder={t('settings.models.empty')}
-          />
-        }
-      />
+      {zhishu.applies ? (
+        // The tool key's own group, which can hold models the account's synced list lacks.
+        <ConfigSelect
+          ariaLabel={t('code.model_selection')}
+          value={draftRawModelId}
+          placeholder={t('settings.models.empty')}
+          options={withCurrentOption(zhishuToolModelOptions, draftRawModelId)}
+          onChange={(model) => onModelSelect(model ? createUniqueModelId(provider.id, model) : undefined)}
+        />
+      ) : (
+        <ModelSelector
+          showSubscriptionOffers={false}
+          includeAgentOnlyModels
+          multiple={false}
+          selectionType="id"
+          value={draft.modelId}
+          onSelect={onModelSelect}
+          filter={modelFilter}
+          showTagFilter
+          onSettingsNavigate={onSettingsNavigate}
+          trigger={
+            <ModelSelectorTrigger
+              aria-label={t('code.model_selection')}
+              value={draft.modelId}
+              placeholder={t('settings.models.empty')}
+            />
+          }
+        />
+      )}
     </>
   )
 
@@ -115,7 +140,8 @@ export function useConfigEditPanelBodyProps({
         providerId: provider.id,
         modelFilter,
         onSettingsNavigate,
-        gatewayModels: modelsById
+        gatewayModels: modelsById,
+        toolModelOptions: zhishu.applies ? zhishuToolModelOptions : undefined
       })
     : null
   const modelSectionSlot = isClaudeTool && claudeModelMode === 'detailed' ? claudeDetailedModelSlot : modelSlot
@@ -158,7 +184,12 @@ export function useConfigEditPanelBodyProps({
     provider,
     providerName,
     providerIcon,
-    providerSettingsPath: isGateway ? '/settings/api-gateway' : `/settings/provider?id=${provider.id}`,
+    // The Zhishu build has no provider settings to open: its one provider is the signed-in account.
+    providerSettingsPath: isZhishuManaged()
+      ? undefined
+      : isGateway
+        ? '/settings/api-gateway'
+        : `/settings/provider?id=${provider.id}`,
     theme,
     isClaudeTool,
     claudeModelMode,

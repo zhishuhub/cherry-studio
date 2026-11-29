@@ -26,6 +26,7 @@ import { isLinux, isMac, isWin } from '@renderer/utils/platform'
 import { parseSelectionActions } from '@renderer/utils/selectionAction'
 import { cn } from '@renderer/utils/style'
 import type { SelectionFilterMode, SelectionTriggerMode } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import MacProcessTrustHintModal from './components/MacProcessTrustHintModal'
 import SelectionActionsList from './components/SelectionActionsList'
@@ -112,12 +113,15 @@ const SelectionAssistantSettings: FC = () => {
           title={
             <>
               <span className="text-[15px] font-semibold">{t('selection.name')}</span>
-              <button
-                type="button"
-                className="cursor-pointer border-0 bg-transparent p-0 text-xs font-normal text-link hover:underline"
-                onClick={() => openExternalWebsite('https://github.com/CherryHQ/cherry-studio/issues/6505')}>
-                {'FAQ & ' + t('settings.about.feedback.button')}
-              </button>
+              {/* The FAQ is an upstream GitHub issue. */}
+              {!isZhishuManaged() && (
+                <button
+                  type="button"
+                  className="cursor-pointer border-0 bg-transparent p-0 text-xs font-normal text-link hover:underline"
+                  onClick={() => openExternalWebsite('https://github.com/CherryHQ/cherry-studio/issues/6505')}>
+                  {'FAQ & ' + t('settings.about.feedback.button')}
+                </button>
+              )}
             </>
           }
           action={

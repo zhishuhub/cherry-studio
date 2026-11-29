@@ -23,6 +23,7 @@ import { initReactI18next } from 'react-i18next'
 import { loggerService } from '@logger'
 import { preferenceService } from '@renderer/data/PreferenceService'
 import type { LanguageVarious } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged, toZhishuLanguage } from '@shared/data/presets/zhishu'
 import { defaultLanguage } from '@shared/utils/languages'
 
 const logger = loggerService.withContext('I18N')
@@ -52,7 +53,8 @@ const localeLoaders = {
 } satisfies Record<LanguageVarious, () => Promise<unknown>>
 
 export const getLanguage = async () => {
-  return (await preferenceService.get('app.language')) || navigator.language || defaultLanguage
+  const language = (await preferenceService.get('app.language')) || navigator.language || defaultLanguage
+  return isZhishuManaged() ? toZhishuLanguage(language) : language
 }
 
 export const getLanguageCode = async () => {

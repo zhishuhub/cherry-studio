@@ -34,7 +34,8 @@ import { DataApiError, DataApiErrorFactory, ErrorCode } from '@shared/data/api/e
 import type { OrderBatchRequest, OrderRequest } from '@shared/data/api/schemas/_endpointHelpers'
 import type { CreateProviderDto, ListProvidersQuery, UpdateProviderDto } from '@shared/data/api/schemas/providers'
 import { isManagedCherryProviderId } from '@shared/data/presets/cherryai'
-import type { EndpointType } from '@shared/data/types/model'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
+import { ENDPOINT_TYPE, type EndpointType } from '@shared/data/types/model'
 import type {
   ApiKeyEntry,
   AuthConfig,
@@ -51,6 +52,14 @@ import { resolveEndpointDialect } from '@shared/utils/provider'
 import { isRetiredProvider } from '../retiredProviders'
 
 const logger = loggerService.withContext('DataApi:ProviderService')
+
+// The Zhishu site passes a model's built-in search through on its native protocol only; over chat completions
+// (how it lists GPT) the search request is ignored, so those models search through Zhishu Search instead.
+const ZHISHU_BUILTIN_SEARCH_ENDPOINTS: EndpointType[] = [
+  ENDPOINT_TYPE.OPENAI_RESPONSES,
+  ENDPOINT_TYPE.ANTHROPIC_MESSAGES,
+  ENDPOINT_TYPE.GOOGLE_GENERATE_CONTENT
+]
 
 function applyJsonMergePatch(target: unknown, patch: unknown): unknown {
   if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) return patch
@@ -339,7 +348,12 @@ function rowToRuntimeProvider(row: UserProviderRow, metadata?: ProviderDisplayMe
     supplementModelsFromRegistry: presetMetadata.supplementModelsFromRegistry,
     authMethods: presetMetadata.authMethods,
     authOptional: presetMetadata.authOptional,
-    serverTools: presetMetadata.serverTools ?? [],
+    serverTools:
+      isZhishuManaged() && row.providerId === ZHISHU_PROVIDER_ID
+        ? (presetMetadata.serverTools ?? []).map((tool) =>
+            tool.id === 'web-search' ? { ...tool, endpointTypes: ZHISHU_BUILTIN_SEARCH_ENDPOINTS } : tool
+          )
+        : (presetMetadata.serverTools ?? []),
     ...(presetMetadata.reportedCostCurrency ? { reportedCostCurrency: presetMetadata.reportedCostCurrency } : {}),
     reportsActualCost: presetMetadata.reportsActualCost ?? false,
     fastMode: presetMetadata.fastMode,

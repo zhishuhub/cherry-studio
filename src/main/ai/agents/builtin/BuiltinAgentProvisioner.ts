@@ -11,6 +11,7 @@ import path from 'path'
 
 import { loggerService } from '@logger'
 import { toAsarUnpackedPath } from '@main/utils/asar'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import {
   type BuiltinAgentDefinition,
@@ -63,6 +64,15 @@ export function getBuiltinAgentPluginDirectory(builtinRole: string): string | un
 /**
  * Recursively copy files that do not already exist, creating target dirs as needed.
  */
+/** Copies a bundled template file; the Zhishu build swaps the upstream product name in Markdown for its own. */
+function copyTemplateFileSync(src: string, dest: string): void {
+  if (!isZhishuManaged() || !src.endsWith('.md')) {
+    fs.copyFileSync(src, dest)
+    return
+  }
+  fs.writeFileSync(dest, fs.readFileSync(src, 'utf-8').replaceAll('Cherry Studio', 'Zhishu Workbench'))
+}
+
 function copyMissingDirSync(src: string, dest: string): void {
   fs.mkdirSync(dest, { recursive: true })
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
@@ -71,7 +81,7 @@ function copyMissingDirSync(src: string, dest: string): void {
     if (entry.isDirectory()) {
       copyMissingDirSync(srcPath, destPath)
     } else if (!fs.existsSync(destPath)) {
-      fs.copyFileSync(srcPath, destPath)
+      copyTemplateFileSync(srcPath, destPath)
     }
   }
 }
@@ -116,7 +126,7 @@ export async function provisionBuiltinAgent(
       const destStat = fs.existsSync(destFile) ? fs.lstatSync(destFile) : undefined
       const shouldInitialize = !destStat || (destStat.isFile() && destStat.size === 0)
       if (shouldInitialize) {
-        fs.copyFileSync(srcFile, destFile)
+        copyTemplateFileSync(srcFile, destFile)
         continue
       }
 

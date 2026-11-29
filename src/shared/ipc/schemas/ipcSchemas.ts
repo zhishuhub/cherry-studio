@@ -52,6 +52,7 @@ import { type VoiceEventSchemas, voiceRequestSchemas } from './voice'
 import { type WebSearchEventSchemas, webSearchRequestSchemas } from './webSearch'
 import { type WebviewEventSchemas, webviewRequestSchemas } from './webview'
 import { type WindowEventSchemas, windowRequestSchemas } from './window'
+import { type ZhishuEventSchemas, zhishuRequestSchemas } from './zhishu'
 
 /**
  * Global request registry — the single source of truth the main router parses
@@ -113,7 +114,8 @@ export const ipcRequestSchemas = {
   ...trashRequestSchemas,
   ...webSearchRequestSchemas,
   ...webviewRequestSchemas,
-  ...windowRequestSchemas
+  ...windowRequestSchemas,
+  ...zhishuRequestSchemas
 } satisfies Record<string, RouteDef>
 
 export type IpcRequestSchemas = typeof ipcRequestSchemas
@@ -150,6 +152,7 @@ export type IpcEventSchemas = AiEventSchemas &
   VoiceEventSchemas &
   WebSearchEventSchemas &
   WebviewEventSchemas &
-  WindowEventSchemas
+  WindowEventSchemas &
+  ZhishuEventSchemas
 /** Union of all declared event names. */
 export type IpcEventName = keyof IpcEventSchemas

@@ -37,6 +37,7 @@ import {
 import { toast } from '@renderer/services/toast'
 import type { ExportableMessage } from '@renderer/types/messageExport'
 import type { Topic } from '@renderer/types/topic'
+import { APP_DISPLAY_NAME } from '@shared/data/presets/zhishu'
 
 const logger = loggerService.withContext('ObsidianExportDialog')
 
@@ -207,7 +208,7 @@ const PopupContainer: React.FC<PopupContainerProps> = ({
     title,
     tags: obsidianTags || '',
     createdAt: new Date().toISOString().split('T')[0],
-    source: 'Cherry Studio',
+    source: APP_DISPLAY_NAME,
     processingMethod: processingMethod,
     folder: ''
   })

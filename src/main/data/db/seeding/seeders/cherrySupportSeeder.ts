@@ -4,6 +4,7 @@ import { agentService } from '@data/services/AgentService'
 import { agentSessionService } from '@data/services/AgentSessionService'
 import { BUILTIN_AGENT_ROLE } from '@shared/ai/builtinAgent'
 import { AGENT_WORKSPACE_TYPE } from '@shared/data/api/schemas/agentWorkspaces'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import type { DbType, ISeeder } from '../../types'
 import { loadBuiltinAgentSeedDefaults } from '../builtinAgentSeedDefaults'
@@ -15,6 +16,8 @@ export class CherrySupportSeeder implements ISeeder {
   readonly version = '3'
 
   run(db: DbType): void {
+    // The support agent files reports with the upstream project; the Zhishu build sends feedback to its site.
+    if (isZhishuManaged()) return
     db.transaction((tx) => {
       const builtinRole = BUILTIN_AGENT_ROLE.SUPPORT
       agentService.clearUntrustedBuiltinSupportRolesTx(tx)

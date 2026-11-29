@@ -25,6 +25,7 @@ import { openSettingsTab } from '@renderer/services/mainWindowNavigation'
 import { getAppEdition } from '@renderer/utils/appEdition'
 import { formatQuotaPercent, getLowestRemainingPercent } from '@renderer/utils/cherryCloudQuota'
 import { isEmoji } from '@renderer/utils/naming'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { AppearanceMenu } from './layout/AppearanceMenu'
 import { NotificationCenterButton } from './NotificationCenter'
@@ -53,6 +54,8 @@ export function UserAccountPanel({
   const isGlobalEdition = getAppEdition() === 'global'
   const showSubscribeDot = useCherryCloudSubscribeReminder()
   const isCloudSignedIn = cloudStatus?.phase === 'signed-in'
+  // Zhishu Workbench has no Cherry Cloud account or subscription.
+  const showCloud = !isZhishuManaged()
 
   const {
     plansQuery: { data: plans, error: plansError, mutate: reloadPlans },
@@ -218,7 +221,7 @@ export function UserAccountPanel({
             <span className="truncate font-medium text-[13px] text-foreground leading-[18px]">
               {accountDisplayName}
             </span>
-            {cloudSubtitle && cloudSubtitle !== accountDisplayName ? (
+            {showCloud && cloudSubtitle && cloudSubtitle !== accountDisplayName ? (
               <span role={cloudSubtitleRole} className="truncate text-muted-foreground text-xs leading-4">
                 {cloudSubtitle}
               </span>
@@ -227,7 +230,7 @@ export function UserAccountPanel({
         </Button>
       </ColFlex>
       <ColFlex className="border-border-subtle gap-0.5 border-t py-1">
-        {activePaidPlan ? (
+        {showCloud && activePaidPlan ? (
           <HoverCard openDelay={150} closeDelay={120}>
             <HoverCardTrigger asChild>{subscriptionRow}</HoverCardTrigger>
             <HoverCardContent side="right" align="start" sideOffset={8} className="w-64">
@@ -246,9 +249,8 @@ export function UserAccountPanel({
               </Button>
             </HoverCardContent>
           </HoverCard>
-        ) : (
-          subscriptionRow
-        )}
+        ) : null}
+        {showCloud && !activePaidPlan ? subscriptionRow : null}
         <NotificationCenterButton
           onRequestClose={() => {
             onNotificationsOpen?.()
@@ -257,7 +259,7 @@ export function UserAccountPanel({
         />
         <AppearanceMenu onRequestClose={onRequestClose} />
         {children}
-        {cloudHeaderAction ? (
+        {showCloud && cloudHeaderAction ? (
           <Button
             type="button"
             className="h-8 min-h-8 w-full justify-start gap-2 rounded-md bg-transparent px-2 py-0 text-[13px] text-foreground leading-5"

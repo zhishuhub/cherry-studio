@@ -24,6 +24,7 @@ import {
   CODE_CLI_TOOL_PRESETS,
   type CodeCliToolPreset
 } from '@shared/data/presets/codeCliTools'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 import type { CodeCliRunInput } from '@shared/ipc/schemas/codeCli'
 import type { InputFor } from '@shared/ipc/types'
 import type {
@@ -871,9 +872,9 @@ export class CodeCliService extends BaseService {
         const batContent = [
           '@echo off',
           'chcp 65001 >nul 2>&1', // Switch to UTF-8 code page for international path support
-          `title ${cliTool} - Cherry Studio`,
+          `title ${cliTool} - ${APP_LATIN_NAME}`,
           'echo ================================================',
-          'echo Cherry Studio CLI Tool Launcher',
+          `echo ${APP_LATIN_NAME} CLI Tool Launcher`,
           `echo Tool: ${cliTool}`,
           `echo Time: ${new Date().toLocaleString()}`,
           'echo ================================================',

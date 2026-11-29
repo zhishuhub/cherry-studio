@@ -25,6 +25,7 @@ import {
   CHERRYAI_PROVIDER_ID,
   isManagedCherryAiProviderId
 } from '@shared/data/presets/cherryai'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { Model } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
 import type { SubscriptionEntrySource } from '@shared/ipc/schemas/cherryCloud'
@@ -79,6 +80,8 @@ export function CherryCloudModelSelector(props: CherryCloudModelSelectorProps) {
   const open = props.open ?? internalOpen
   const [activated, setActivated] = useState(open)
   const enabled = open || (props.mountStrategy === 'lazy-keep' && activated)
+  // Zhishu Workbench has no Cherry Cloud offers, so it never asks the cloud for plans or entitlements.
+  const cloudEnabled = enabled && !isZhishuManaged()
   useEffect(() => {
     if (open) setActivated(true)
   }, [open])
@@ -91,19 +94,19 @@ export function CherryCloudModelSelector(props: CherryCloudModelSelectorProps) {
     isCherryAIPinned,
     setCherryAIPinned
   } = useCherryCloudModelSelectorPolicy({
-    enabled,
+    enabled: cloudEnabled,
     includeAgentOnlyModels: includeAgentOnlyModels,
     filter: filter,
     prioritizedProviderIds: props.prioritizedProviderIds
   })
   const { offers, paidPlan, canOfferSubscription, signedOut } = useCherryCloudModelSelectorOffers(
-    enabled,
+    cloudEnabled,
     includeAgentOnlyModels ?? false,
     offerFilter,
     showSubscriptionOffers
   )
   const { isAvailabilityReady, isModelHidden } = availability
-  const amdStatus = useCherryCloudAmdStatus(enabled && offers.some(({ kind }) => kind === 'amd'))
+  const amdStatus = useCherryCloudAmdStatus(cloudEnabled && offers.some(({ kind }) => kind === 'amd'))
   const { providers } = useProviders({ enabled: true }, { enabled })
   const { models } = useModels({ enabled: true }, { fetchEnabled: enabled })
   const provider =

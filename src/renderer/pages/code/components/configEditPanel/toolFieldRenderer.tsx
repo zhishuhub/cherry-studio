@@ -6,6 +6,7 @@ import type { ModelConfiguredCli } from '@shared/utils/cliConfig'
 
 import { ClaudeConfigFields } from './tools/ClaudeConfigFields'
 import { CodexConfigFields } from './tools/CodexConfigFields'
+import type { ConfigSelectOption } from './tools/ConfigFieldPrimitives'
 import { DeepSeekHarnessConfigFields } from './tools/DeepSeekHarnessConfigFields'
 import { KimiConfigFields } from './tools/KimiConfigFields'
 import { OpenCodeConfigFields } from './tools/OpenCodeConfigFields'
@@ -64,11 +65,13 @@ export function renderClaudeDetailedModelSlot({
   providerId,
   modelFilter,
   onSettingsNavigate,
-  gatewayModels
+  gatewayModels,
+  toolModelOptions
 }: Omit<ToolFieldRenderOptions, 'cliTool' | 'section'> & {
   hint: ReactNode
   onSettingsNavigate?: (navigate: () => void) => void
   gatewayModels?: Map<UniqueModelId, Model>
+  toolModelOptions?: ConfigSelectOption[]
 }): ReactNode {
   return (
     <>
@@ -82,6 +85,7 @@ export function renderClaudeDetailedModelSlot({
         modelFilter={modelFilter}
         onSettingsNavigate={onSettingsNavigate}
         gatewayModels={gatewayModels}
+        toolModelOptions={toolModelOptions}
       />
     </>
   )

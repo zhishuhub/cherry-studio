@@ -77,6 +77,8 @@ export function resolveRendererEdition(value: string | undefined): AppEdition {
 }
 
 const rendererEdition = resolveRendererEdition(process.env.CHERRY_EDITION)
+// Zhishu Workbench builds are always managed; ZHISHU_MANAGED_AI=0 builds the upstream behavior for comparison.
+const zhishuManaged = JSON.stringify(process.env.ZHISHU_MANAGED_AI !== '0')
 const sentryBuildContext = getSentryBuildContext(pkg.name, pkg.version, rendererEdition)
 const { sourceMapUploadEnabled } = resolveSentryBuildSettings(process.env)
 const sentrySourceMap = sourceMapUploadEnabled ? ('hidden' as const) : isDev
@@ -194,6 +196,7 @@ export default defineConfig({
   main: {
     define: {
       __APP_EDITION__: JSON.stringify(rendererEdition),
+      __ZHISHU_MANAGED__: zhishuManaged,
       __CLAUDE_CODE_BINARY_MANIFEST__: JSON.stringify(claudeCodeBinaryManifest(__dirname))
     },
     plugins: [
@@ -287,6 +290,7 @@ export default defineConfig({
   renderer: {
     define: {
       __APP_EDITION__: JSON.stringify(rendererEdition),
+      __ZHISHU_MANAGED__: zhishuManaged,
       __APP_RELEASE_HISTORY__: JSON.stringify(bundledReleaseHistory),
       __APP_RELEASE_NOTES__: JSON.stringify(bundledReleaseNotes),
       __APP_RELEASE_VERSION__: JSON.stringify(pkg.version)

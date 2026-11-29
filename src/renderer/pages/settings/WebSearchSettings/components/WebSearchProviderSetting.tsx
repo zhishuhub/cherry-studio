@@ -180,12 +180,17 @@ export const WebSearchProviderSetting: FC<Props> = ({
     [llmProviderApiKeyEntries]
   )
   const showApiKeySettings =
-    provider.type === 'api' && provider.id !== 'fetch' && provider.id !== 'searxng' && provider.id !== 'duckduckgo'
+    provider.type === 'api' &&
+    provider.id !== 'fetch' &&
+    provider.id !== 'searxng' &&
+    provider.id !== 'duckduckgo' &&
+    provider.id !== 'zhishu'
   const showInlineApiKeySettings = showApiKeySettings && !usesLlmProviderApiKey
   const supportsBasicAuth = provider.id === 'searxng'
   const descriptionKey = getWebSearchProviderDescriptionKey(provider.id)
   const showApiKeyCheckButton = showInlineApiKeySettings && providerCheck.canCheck
-  const showApiHostCheckButton = !showApiKeyCheckButton && providerCheck.canCheck
+  // A Zhishu Search check is a real, paid search.
+  const showApiHostCheckButton = !showApiKeyCheckButton && providerCheck.canCheck && provider.id !== 'zhishu'
   const showApiHostSetting = entry.providerCapability.apiHost !== undefined
   const showApiKeySyncButton = syncsLlmProviderApiKey && llmProviderApiKeys.length > 0
 

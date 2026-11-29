@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { ApiGatewayProviderBundle } from '@renderer/hooks/useApiGatewayProvider'
+import { ipcApi } from '@renderer/ipc'
 import {
   clearCliConfig,
   parseConfiguredModelId,
@@ -15,7 +16,12 @@ import type { CliProviderConfig } from '@shared/data/preference/preferenceTypes'
 import type { Model, UniqueModelId } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
 import { CodeCli, isApiGatewayProviderId } from '@shared/types/codeCli'
-import { type CliConfigGatewayContext, sanitizeCliConfigBlob } from '@shared/utils/cliConfig'
+import {
+  type CliConfigGatewayContext,
+  safeCreateUniqueModelId,
+  sanitizeCliConfigBlob,
+  zhishuToolFor
+} from '@shared/utils/cliConfig'
 
 import type { ConfigEditPanelProps, ConfigEditPanelSubmitValues } from '../components/configEditPanel/types'
 
@@ -237,7 +243,37 @@ export function useConfigPanelController({
 
         // Ensure the provider has a model before injecting. If none is saved,
         // open configuration so the user chooses explicitly.
-        const cfg = providerConfigs[provider.id]
+        let cfg = providerConfigs[provider.id]
+        // The Zhishu build starts a tool on what the site's one-click setup writes instead of asking for a model.
+        const zhishuTool = zhishuToolFor(selectedCliTool, provider.id)
+        if (zhishuTool && !resolveCliConfigApplyContext(selectedCliTool, provider.id, cfg)) {
+          try {
+            const { model, roles } = await ipcApi.request('zhishu.get_tool_key', { tool: zhishuTool })
+            const modelId = safeCreateUniqueModelId(provider.id, roles?.default ?? model)
+            const saved = cfg?.config ?? {}
+            const config =
+              zhishuTool === 'codex'
+                ? { permissionMode: 'fullAccess', reasoningEffort: 'high', ...saved }
+                : roles
+                  ? {
+                      ...saved,
+                      env: {
+                        ...(saved.env as Record<string, unknown> | undefined),
+                        ANTHROPIC_DEFAULT_FABLE_MODEL: roles.fable,
+                        ANTHROPIC_DEFAULT_OPUS_MODEL: roles.opus,
+                        ANTHROPIC_DEFAULT_SONNET_MODEL: roles.sonnet,
+                        ANTHROPIC_DEFAULT_HAIKU_MODEL: roles.haiku
+                      }
+                    }
+                  : saved
+            if (modelId) {
+              cfg = { ...cfg, modelId, config }
+              await upsertProviderConfig(provider.id, cfg)
+            }
+          } catch (err) {
+            logger.warn('Could not preselect the Zhishu tool model; asking the user instead', err as Error)
+          }
+        }
         const cliConfigContext = resolveCliConfigApplyContext(
           selectedCliTool,
           provider.id,

@@ -20,6 +20,7 @@ import {
 } from '@renderer/utils/sidebar'
 import { LOCAL_AGENT_PRESETS } from '@shared/ai/localAgent'
 import { createSidebarShortcutId, type SidebarShortcutTarget } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { FileEntryIdSchema } from '@shared/data/types/file'
 
 import { SidebarIcon } from '../sidebarIcons'
@@ -486,10 +487,11 @@ const localAgentProvider: SidebarShortcutProvider = {
 
 export const CORE_SIDEBAR_SHORTCUT_PROVIDERS: readonly SidebarShortcutProvider[] = [
   appProvider,
-  miniAppProvider,
+  // Mini apps and the knowledge base are hidden in the Zhishu build.
+  ...(isZhishuManaged() ? [] : [miniAppProvider]),
   agentProvider,
   assistantProvider,
-  knowledgeBaseProvider,
+  ...(isZhishuManaged() ? [] : [knowledgeBaseProvider]),
   topicProvider,
   agentSessionProvider,
   fileEntryProvider,

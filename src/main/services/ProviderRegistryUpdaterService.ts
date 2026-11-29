@@ -18,6 +18,7 @@ import { probeOverrideSnapshot, readActiveOverrideManifest } from '@main/data/se
 import { writeProviderRegistrySnapshot } from '@main/services/providerRegistrySnapshot'
 import { regionService } from '@main/services/RegionService'
 import { generateUserAgent } from '@main/utils/systemInfo'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { DataApiDataChangeEffect } from '@shared/data/api/types'
 
 const logger = loggerService.withContext('ProviderRegistryUpdaterService')
@@ -89,6 +90,8 @@ export class ProviderRegistryUpdaterService extends BaseService {
     // shadow the source catalog a developer just regenerated. `check()` is still
     // callable directly for manual/test runs.
     if (!app.isPackaged) return
+    // Zhishu Workbench contacts no upstream host: the catalog it ships with is refreshed by its own updates.
+    if (isZhishuManaged()) return
 
     this.registerInterval(() => this.check(), CHECK_INTERVAL_MS)
 

@@ -18,7 +18,11 @@ import path from 'node:path'
 
 import { app } from 'electron'
 
-export const CHERRY_HOME_DIRNAME = '.cherrystudio'
+// Zhishu Workbench keeps its own home so it never shares boot config, MCP config or tools with an
+// installed Cherry Studio. Inline check: this module loads before @shared and must stay import-free.
+declare const __ZHISHU_MANAGED__: boolean | undefined
+export const CHERRY_HOME_DIRNAME =
+  typeof __ZHISHU_MANAGED__ !== 'undefined' && __ZHISHU_MANAGED__ ? '.zhishustudio' : '.cherrystudio'
 
 function resolveDevProfileRoot(): string | undefined {
   if (app.isPackaged) return undefined

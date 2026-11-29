@@ -1,0 +1,162 @@
+name: Zhishu Workbench release
+
+# 智枢工作台的打包：推 v{上游版本}-zs.{序号} 的 tag 触发，打 Windows（x64）、macOS（Apple 芯片、Intel）
+# 安装程序，直接发正式 Release。不签名、不公证、不发到更新服务器；上游的发布工作流依赖它们自己的密钥，不用。
+on:
+  push:
+    tags:
+      - "v*-zs.*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zhishu-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Package ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            runner: windows-2022
+            platform: windows
+            arch: x64
+            builder: --win --x64
+          - name: macos-arm64
+            runner: macos-15
+            platform: mac
+            arch: arm64
+            builder: --mac --arm64
+          - name: macos-x64
+            runner: macos-15-intel
+            platform: mac
+            arch: x64
+            builder: --mac --x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Check tag matches app version
+        shell: bash
+        run: test "${GITHUB_REF_NAME}" = "v$(node -p "require('./package.json').version")"
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: ".node-version"
+
+      - name: macOS build dependencies
+        if: matrix.platform == 'mac'
+        run: brew install python-setuptools
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test Zhishu changes
+        run: >-
+          pnpm exec vitest run
+          src/shared/data/presets/__tests__/zhishu.test.ts
+          src/renderer/pages/settings/ZhishuSettings/__tests__/zhishuDefaults.test.ts
+
+      - name: Type check and build JS bundle
+        run: pnpm run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Locate bundled tool asset cache
+        id: tools
+        shell: bash
+        run: node scripts/release/prepare-tools.js cache-info ${{ matrix.platform }} ${{ matrix.arch }} >> "$GITHUB_OUTPUT"
+
+      - name: Prepare bundled tools
+        run: node scripts/release/prepare-tools.js prepare ${{ matrix.platform }} ${{ matrix.arch }}
+        env:
+          CHERRY_BINARY_CACHE: ${{ steps.tools.outputs.root }}
+
+      - name: Build installer
+        shell: bash
+        run: pnpm exec electron-builder ${{ matrix.builder }} --publish never --config electron-builder.zhishu.config.cjs
+        env:
+          CHERRY_BINARY_CACHE: ${{ steps.tools.outputs.root }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+          ELECTRON_BUILDER_7Z_FILTER: BCJ
+          GH_TOKEN: ${{ github.token }}
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      # 发版前在构建机上静默装一遍：安装器报错或装完找不到程序，这次构建就失败，不发 Release
+      - name: Verify Windows installer installs
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem -Path dist -Filter 'ZhishuStudio-*-win-x64.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'installer ZhishuStudio-*-win-x64.exe not found in dist/' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'zhishu-install-check'
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$installDir" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "installer exited with $($process.ExitCode)" }
+          if (-not (Test-Path (Join-Path $installDir 'ZhishuStudio.exe'))) { throw 'ZhishuStudio.exe missing after install' }
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-${{ matrix.name }}
+          path: |
+            dist/ZhishuStudio-*-win-x64.exe
+            dist/ZhishuStudio-*-mac-*.dmg
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download installers
+        uses: actions/download-artifact@v8
+        with:
+          pattern: installer-*
+          path: installers
+          merge-multiple: true
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" installers/* \
+            --title "智枢工作台 ${GITHUB_REF_NAME#v}" \
+            --notes "智枢工作台 ${GITHUB_REF_NAME#v}，基于 Cherry Studio 修改。安装后用智枢账号登录即可使用。"
+
+      # The website lists this app from tian's built-in app spec (app key zsgzt262); paste these lines into its Files.
+      - name: Spec lines for the website
+        shell: bash
+        run: |
+          base="https://github.com/${{ github.repository }}/releases/download/${GITHUB_REF_NAME}/"
+          {
+            echo "### 网站内置应用（zsgzt262）"
+            echo "Version: \"${GITHUB_REF_NAME#v}\"，Files 填："
+            echo '```go'
+            for file in installers/*; do
+              name=$(basename "$file")
+              case "$name" in
+                *-win-x64.exe) platform=windows_x64 ;;
+                *-win-arm64.exe) platform=windows_arm64 ;;
+                *-mac-arm64.dmg) platform=macos_arm64 ;;
+                *-mac-x64.dmg) platform=macos_x64 ;;
+                *) continue ;;
+              esac
+              echo "{Platform: \"$platform\", FileName: \"$name\", URL: \"$base$name\","
+              echo "	Size: $(stat -c %s "$file"), SHA256: \"$(sha256sum "$file" | cut -d' ' -f1)\"},"
+            done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

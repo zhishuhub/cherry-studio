@@ -10,6 +10,7 @@ import type { PaintingData } from '../model/types/paintingData'
 import type { ModelOption } from '../model/types/paintingModel'
 import { computeModelFieldReset } from '../utils/computeModelFieldReset'
 import { tabToImageGenerationMode } from '../utils/paintingProviderMode'
+import { isZhishuPainting } from '../utils/zhishuPainting'
 
 const logger = loggerService.withContext('paintings/usePaintingModelSwitch')
 
@@ -51,7 +52,8 @@ export function usePaintingModelSwitch({
         // sent to a generate-only model. `onPaintingChange` merges, so the
         // clear must be explicit.
         const nextModel = models.find((model) => model.apiModelId === modelId)
-        const keepInputFiles = nextModel ? isEditImageModel(nextModel) : false
+        const keepInputFiles =
+          isZhishuPainting(currentProviderId) || (nextModel ? isEditImageModel(nextModel) : false)
         onPaintingChange({
           params: { ...painting.params, ...resetPatch },
           model: modelId,

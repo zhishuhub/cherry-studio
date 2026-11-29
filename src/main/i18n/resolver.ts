@@ -2,6 +2,7 @@ import { app } from 'electron'
 
 import { application } from '@application'
 import type { LanguageVarious } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged, toZhishuLanguage } from '@shared/data/presets/zhishu'
 import { defaultLanguage } from '@shared/utils/languages'
 
 import csCZ from './locales/cs-cz.json'
@@ -50,6 +51,7 @@ const locales = Object.fromEntries(
 export const SUPPORTED_LANGUAGES = Object.keys(locales) as LanguageVarious[]
 
 export const resolveSystemLanguage = (locale: string): LanguageVarious => {
+  if (isZhishuManaged()) return toZhishuLanguage(locale)
   const normalizedLocale = locale.toLowerCase()
   const exactMatch = SUPPORTED_LANGUAGES.find((supported) => supported.toLowerCase() === normalizedLocale)
   if (exactMatch) return exactMatch
@@ -70,7 +72,7 @@ export const getAppLanguage = (): LanguageVarious => {
   const appLocale = app.getLocale()
 
   if (language) {
-    return language
+    return isZhishuManaged() ? toZhishuLanguage(language) : language
   }
 
   return resolveSystemLanguage(appLocale)

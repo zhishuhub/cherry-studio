@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid'
 
 import { loggerService } from '@logger'
 import { DataApiError } from '@shared/data/api/errors'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 import { gatewayClientOrigin } from '@shared/utils/apiGateway'
 
 import { gatewayErrorHandler } from './errors'
@@ -176,7 +177,7 @@ export function buildApp({
     .get(
       '/',
       () => ({
-        name: 'Cherry Studio API',
+        name: `${APP_LATIN_NAME} API`,
         version: '1.0.0',
         endpoints: {
           health: 'GET /health',

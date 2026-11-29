@@ -14,6 +14,7 @@ import { sanitizeUrl } from 'strict-url-sanitise'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
+import { APP_LATIN_NAME, isZhishuManaged, ZHISHU_DEFAULT_SITE } from '@shared/data/presets/zhishu'
 
 import { JsonFileStorage } from './storage'
 import type { OAuthProviderOptions } from './types'
@@ -34,8 +35,9 @@ export class McpOAuthClientProvider implements OAuthClientProvider {
       callbackPort: options.callbackPort || 12346,
       callbackPath: options.callbackPath || '/oauth/callback',
       configDir: options.configDir || configDir,
-      clientName: options.clientName || 'Cherry Studio',
-      clientUri: options.clientUri || 'https://github.com/CherryHQ/cherry-studio'
+      clientName: options.clientName || APP_LATIN_NAME,
+      clientUri:
+        options.clientUri || (isZhishuManaged() ? ZHISHU_DEFAULT_SITE : 'https://github.com/CherryHQ/cherry-studio')
     }
     this.storage = new JsonFileStorage(this.config.serverUrlHash, this.config.configDir)
   }

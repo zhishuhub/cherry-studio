@@ -17,6 +17,7 @@ import { settingsControlClasses } from '@renderer/pages/settings/settingsStyles'
 import { toast } from '@renderer/services/toast'
 import { openExternalWebsite } from '@renderer/services/website'
 import { formatErrorMessage } from '@renderer/utils/error'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 const logger = loggerService.withContext('NotionSettings')
 
@@ -82,12 +83,15 @@ const NotionSettings: FC = () => {
     <SettingGroup theme={theme}>
       <SettingTitle className="justify-start gap-1.5">
         {t('settings.data.notion.title')}
-        <HelpTooltip
-          content={t('settings.data.notion.help')}
-          placement="right"
-          iconProps={{ className: 'text-text-2 cursor-pointer' }}
-          onClick={handleNotionTitleClick}
-        />
+        {/* The help points at the upstream docs. */}
+        {!isZhishuManaged() && (
+          <HelpTooltip
+            content={t('settings.data.notion.help')}
+            placement="right"
+            iconProps={{ className: 'text-text-2 cursor-pointer' }}
+            onClick={handleNotionTitleClick}
+          />
+        )}
       </SettingTitle>
       <SettingDivider />
       <SettingRow id="setting-data-notion-database-id" className="scroll-mt-6">

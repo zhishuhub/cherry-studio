@@ -9,10 +9,12 @@ import {
   errorToastPresentations,
   serializeToastError
 } from '@renderer/utils/errorToast'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import type { Provider } from '@shared/data/types/provider'
 
 import { openSettingsTab } from './mainWindowNavigation'
 import { openExternalWebsite } from './website'
+import { openZhishuWalletPage } from './zhishuAppPage'
 
 /**
  * services/toast — the notification track: non-blocking, auto-dismissing, no return
@@ -59,9 +61,11 @@ function errorFromException(error: unknown, context: ErrorToastContext = {}): st
     ? () => openSettingsTab(`/settings/provider?id=${encodeURIComponent(provider.id)}`)
     : undefined
   const billing = provider?.websites?.billing
+  // The Zhishu account is topped up on the site's wallet page; its preset carries no billing link.
+  const zhishuBilling = isZhishuManaged() && provider?.id === ZHISHU_PROVIDER_ID && !context.actions?.billing
   const actions = {
     configure,
-    billing: billing ? () => openExternalWebsite(billing) : configure,
+    billing: zhishuBilling ? openZhishuWalletPage : billing ? () => openExternalWebsite(billing) : configure,
     mcp: context.mcpServer
       ? () => openSettingsTab(`/settings/mcp/settings/${encodeURIComponent(context.mcpServer!.id)}`)
       : undefined,
@@ -97,9 +101,11 @@ function errorFromException(error: unknown, context: ErrorToastContext = {}): st
       run && actionKind
         ? {
             label:
-              actionKind === 'billing' && !billing && !context.actions?.billing
-                ? i18n.t('toast.error.configure')
-                : i18n.t(actionLabelKey),
+              actionKind === 'billing' && zhishuBilling
+                ? i18n.t('zhishu.account.recharge')
+                : actionKind === 'billing' && !billing && !context.actions?.billing
+                  ? i18n.t('toast.error.configure')
+                  : i18n.t(actionLabelKey),
             onClick: async () => {
               if (running || context.isCurrent?.() === false) return
               running = true

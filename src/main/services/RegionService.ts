@@ -2,6 +2,7 @@ import { net } from 'electron'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 const logger = loggerService.withContext('RegionService')
 
@@ -74,6 +75,8 @@ class RegionService {
 
   private async getDetectedCountry(signal?: AbortSignal): Promise<string> {
     signal?.throwIfAborted()
+    // Zhishu Workbench asks no third-party IP service; its users are in mainland China, so downloads use CN mirrors.
+    if (isZhishuManaged()) return 'CN'
     const cached = this.getCachedCountry()
     if (cached) return cached
 

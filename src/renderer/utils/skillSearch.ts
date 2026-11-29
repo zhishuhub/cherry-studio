@@ -1,6 +1,8 @@
 import * as z from 'zod'
 
 import { loggerService } from '@logger'
+import { ipcApi } from '@renderer/ipc'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import {
   ClaudePluginsSearchResponseSchema,
   SkillsShSearchItemSchema,
@@ -44,6 +46,8 @@ async function fetchJson(url: string): Promise<unknown> {
  * Preserves partial success, but rejects when every source fails.
  */
 export async function searchSkills(query: string, source?: SkillSearchSource): Promise<SkillSearchResult[]> {
+  // The Zhishu build searches the site's reviewed skill square instead of the public registries.
+  if (isZhishuManaged()) return ipcApi.request('zhishu.search_skills', { query })
   return searchSkillMarketplaces(
     query,
     fetchJson,

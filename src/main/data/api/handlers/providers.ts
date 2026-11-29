@@ -8,6 +8,7 @@
 
 import { providerRegistryService } from '@data/services/ProviderRegistryService'
 import { providerService } from '@data/services/ProviderService'
+import { DataApiErrorFactory } from '@shared/data/api/errors'
 import { OrderBatchRequestSchema, OrderRequestSchema } from '@shared/data/api/schemas/_endpointHelpers'
 import {
   AddProviderApiKeySchema,
@@ -21,6 +22,14 @@ import {
   UpdateProviderSchema
 } from '@shared/data/api/schemas/providers'
 import type { HandlersFor } from '@shared/data/api/types'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+
+/** Zhishu Workbench: only the main-process sign-in writes providers; the renderer may read them. */
+function assertProviderWritable(operation: string): void {
+  if (isZhishuManaged()) {
+    throw DataApiErrorFactory.invalidOperation(operation, 'providers are managed by the Zhishu account')
+  }
+}
 
 export const providerHandlers: HandlersFor<ProviderSchemas> = {
   '/providers': {
@@ -30,6 +39,7 @@ export const providerHandlers: HandlersFor<ProviderSchemas> = {
     },
 
     POST: async ({ body }) => {
+      assertProviderWritable('create provider')
       const parsed = CreateProviderSchema.parse(body)
       return providerService.create(parsed)
     }
@@ -41,11 +51,13 @@ export const providerHandlers: HandlersFor<ProviderSchemas> = {
     },
 
     PATCH: async ({ params, body }) => {
+      assertProviderWritable(`update provider ${params.providerId}`)
       const parsed = UpdateProviderSchema.parse(body)
       return providerService.update(params.providerId, parsed)
     },
 
     DELETE: async ({ params }) => {
+      assertProviderWritable(`delete provider ${params.providerId}`)
       providerService.delete(params.providerId)
       return undefined
     }
@@ -59,11 +71,13 @@ export const providerHandlers: HandlersFor<ProviderSchemas> = {
     },
 
     POST: async ({ params, body }) => {
+      assertProviderWritable(`add API key to provider ${params.providerId}`)
       const parsed = AddProviderApiKeySchema.parse(body)
       return providerService.addApiKey(params.providerId, parsed.key, parsed.label)
     },
 
     PUT: async ({ params, body }) => {
+      assertProviderWritable(`replace API keys for provider ${params.providerId}`)
       const parsed = ReplaceProviderApiKeysSchema.parse(body)
       return providerService.replaceApiKeys(params.providerId, parsed.keys)
     }
@@ -96,11 +110,13 @@ export const providerHandlers: HandlersFor<ProviderSchemas> = {
 
   '/providers/:providerId/api-keys/:keyId': {
     PATCH: async ({ params, body }) => {
+      assertProviderWritable(`update API key of provider ${params.providerId}`)
       const parsed = UpdateApiKeySchema.parse(body)
       return providerService.updateApiKey(params.providerId, params.keyId, parsed)
     },
 
     DELETE: async ({ params }) => {
+      assertProviderWritable(`delete API key of provider ${params.providerId}`)
       return providerService.deleteApiKey(params.providerId, params.keyId)
     }
   },

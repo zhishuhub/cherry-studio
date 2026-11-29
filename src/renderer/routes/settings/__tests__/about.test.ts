@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@renderer/pages/settings/AboutSettings', () => ({
   AboutSettings: () => null
 }))
+vi.mock('@renderer/pages/settings/ZhishuSettings', () => ({
+  ZhishuAboutSettings: () => null
+}))
 
 import { Route } from '../about'
 

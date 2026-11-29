@@ -17,6 +17,7 @@ import {
 import { usePersistCache } from '@data/hooks/useCache'
 import { useCurrentDayStart } from '@renderer/hooks/useCurrentDayStart'
 import { useProviders } from '@renderer/hooks/useProvider'
+import { openZhishuUsageLogs } from '@renderer/services/zhishuAppPage'
 import { formatCompactNumber } from '@renderer/utils/number'
 import { cn } from '@renderer/utils/style'
 import type {
@@ -25,6 +26,7 @@ import type {
   AiUsageRecordListSortBy,
   AiUsageRecordStatsBucket
 } from '@shared/data/api/schemas/aiUsageRecords'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { Currency } from '@shared/data/types/model'
 
 import { LocalAgentUsage } from './LocalAgentUsage'
@@ -149,7 +151,10 @@ function UsageSettings() {
   const { t, i18n } = useTranslation()
   const [windowKey, setWindowKey] = usePersistCache('settings.usage.window')
   const [groupBy, setGroupBy] = usePersistCache('settings.usage.group_by')
-  const [chartMetric, setChartMetric] = usePersistCache('settings.usage.chart_metric')
+  const [storedChartMetric, setChartMetric] = usePersistCache('settings.usage.chart_metric')
+  // Zhishu Workbench records no estimated cost (list prices are not what the site charges); real spend is on the site.
+  const showCost = !isZhishuManaged()
+  const chartMetric = !showCost && storedChartMetric === 'cost' ? 'tokens' : storedChartMetric
   const [selectedChartType, setSelectedChartType] = usePersistCache('settings.usage.chart_type')
   const [rollup, setRollup] = usePersistCache('settings.usage.rollup')
   const [topCount, setTopCount] = usePersistCache('settings.usage.top_count')
@@ -318,11 +323,11 @@ function UsageSettings() {
   )
   const metricOptions = useMemo(
     () =>
-      METRIC_KEYS.map((value) => ({
+      METRIC_KEYS.filter((value) => showCost || value !== 'cost').map((value) => ({
         value,
         label: t(METRIC_LABEL_KEYS[value])
       })),
-    [t]
+    [showCost, t]
   )
   const currencyOptions = useMemo(
     () => costTotals.map((item) => ({ value: item.currency, label: item.currency })),
@@ -466,7 +471,12 @@ function UsageSettings() {
             </p>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {currencyOptions.length > 1 && (
+            {!showCost && (
+              <Button size="sm" variant="ghost" onClick={() => void openZhishuUsageLogs()}>
+                {t('zhishu.usage.real_cost')}
+              </Button>
+            )}
+            {showCost && currencyOptions.length > 1 && (
               <SegmentedControl
                 aria-label={t('settings.usage.currency')}
                 options={currencyOptions}
@@ -489,15 +499,19 @@ function UsageSettings() {
                   'grid min-w-0 @[560px]/usage:grid-cols-2 @[900px]/usage:grid-cols-4 grid-cols-1 gap-px bg-border',
                   hasUsage && 'border-border border-b'
                 )}>
-                <MetricCell
-                  label={t('settings.usage.cards.totalCost')}
-                  helper={t('settings.usage.cards.costDisclosure')}
-                  trendValues={costTrendValues}
-                  delta={getRatioChange(totalCost, previousTotalCost)}
-                  deltaLabel={t('settings.usage.cards.lastPeriod')}
-                  formatDelta={formatDelta}
-                  value={totalCost !== undefined ? formatCost(totalCost, costCurrency) : t('settings.usage.cards.none')}
-                />
+                {showCost && (
+                  <MetricCell
+                    label={t('settings.usage.cards.totalCost')}
+                    helper={t('settings.usage.cards.costDisclosure')}
+                    trendValues={costTrendValues}
+                    delta={getRatioChange(totalCost, previousTotalCost)}
+                    deltaLabel={t('settings.usage.cards.lastPeriod')}
+                    formatDelta={formatDelta}
+                    value={
+                      totalCost !== undefined ? formatCost(totalCost, costCurrency) : t('settings.usage.cards.none')
+                    }
+                  />
+                )}
                 <MetricCell
                   label={t('settings.usage.cards.totalRequests')}
                   trendValues={requestTrendValues}

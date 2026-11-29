@@ -4,6 +4,8 @@ import * as z from 'zod'
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { BaseService, DependsOn, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
+import { fetchZhishuAnnouncements } from '@main/services/zhishu/zhishuAnnouncements'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 const logger = loggerService.withContext('OfficialAnnouncementService')
 const SCHEDULE_ID = 'official-announcement:poll'
@@ -119,6 +121,16 @@ export class OfficialAnnouncementService extends BaseService {
     application.get('SchedulerService').unregister(SCHEDULE_ID)
     const cutoff = Date.now() - RETENTION_MS
     try {
+      // The Zhishu build shows the signed-in site's announcements instead of the upstream feed.
+      if (isZhishuManaged()) {
+        for (const input of await fetchZhishuAnnouncements(controller.signal, cutoff)) {
+          controller.signal.throwIfAborted()
+          if (!(await application.get('NotificationService').publish(input))) {
+            throw new Error('Failed to persist announcement')
+          }
+        }
+        return
+      }
       const platform = (
         { win32: 'windows', darwin: 'macos', linux: 'linux' } as Partial<
           Record<NodeJS.Platform, 'windows' | 'macos' | 'linux'>

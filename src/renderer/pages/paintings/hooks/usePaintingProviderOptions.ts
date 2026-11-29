@@ -4,6 +4,7 @@ import { loggerService } from '@logger'
 import { useModels } from '@renderer/hooks/useModel'
 import { useProviders } from '@renderer/hooks/useProvider'
 import { ipcApi } from '@renderer/ipc'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import type { Model } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
 
@@ -97,14 +98,18 @@ export function usePaintingProviderOptions(): string[] {
     }
   }, [])
 
-  return useMemo(
-    () =>
-      buildPaintingProviderOptions({
-        providers: allProviders,
-        models,
-        ovmsSupported: ovmsState.supported,
-        ovmsStatus: ovmsState.status
-      }),
-    [allProviders, models, ovmsState]
-  )
+  return useMemo(() => {
+    // The Zhishu build paints on the site's image key, whose models the account's own list may lack.
+    if (isZhishuManaged()) {
+      return allProviders.some((provider) => provider.id === ZHISHU_PROVIDER_ID && provider.isEnabled)
+        ? [ZHISHU_PROVIDER_ID]
+        : []
+    }
+    return buildPaintingProviderOptions({
+      providers: allProviders,
+      models,
+      ovmsSupported: ovmsState.supported,
+      ovmsStatus: ovmsState.status
+    })
+  }, [allProviders, models, ovmsState])
 }

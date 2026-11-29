@@ -19,6 +19,7 @@ import { loggerService } from '@logger'
 import { t } from '@main/i18n'
 import { defaultAppHeaders, mergeHeaders } from '@main/utils/http'
 import { removeEnvProxy } from '@main/utils/processRunner'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 import type { McpServer, McpServerType } from '@shared/data/types/mcpServer'
 import { BuiltinMcpServerNames } from '@shared/utils/mcp'
 
@@ -81,7 +82,7 @@ function createClient(
   versionMode: 'auto' | 'legacy' = 'auto'
 ): ClientMcpConnection {
   return new ClientMcpConnection(
-    { name: 'Cherry Studio', version: appVersion },
+    { name: APP_LATIN_NAME, version: appVersion },
     {
       capabilities: {
         elicitation: { form: {}, url: {} },

@@ -27,6 +27,7 @@ import { type AssistantToolName, DEFAULT_ASSISTANT_TOOL_NAMES } from '@main/ai/t
 import { providerChatBaseUrl } from '@main/utils/providerEndpoint'
 import { AgentConfigToolOutputSchema, AssistantCreateToolOutputSchema } from '@shared/ai/agentConfigToolOutput'
 import { ThemeMode } from '@shared/data/preference/preferenceTypes'
+import { APP_LATIN_NAME, isZhishuManaged } from '@shared/data/presets/zhishu'
 import { parseUniqueModelId, type UniqueModelId } from '@shared/data/types/model'
 import type { DoctorRunTier } from '@shared/types/doctor'
 import {
@@ -632,7 +633,7 @@ const ASSISTANT_TOOLS: Record<AssistantToolName, (server: McpServer, defaultMode
       'navigate',
       {
         description:
-          'Create a clickable link to a Cherry Studio route from product_info. Prefer it over written UI steps.',
+          `Create a clickable link to a ${APP_LATIN_NAME} route from product_info. Prefer it over written UI steps.`,
         inputSchema: NavigateInputSchema
       },
       async (args) => navigate(args)
@@ -651,7 +652,8 @@ const ASSISTANT_TOOLS: Record<AssistantToolName, (server: McpServer, defaultMode
     server.registerTool(
       'product_info',
       {
-        description: 'Read Cherry Studio product facts from the installed manifest. Request only the section you need.',
+        description:
+          `Read ${APP_LATIN_NAME} product facts from the installed manifest. Request only the section you need.`,
         inputSchema: ProductInfoInputSchema
       },
       async (args) => productInfo(args)
@@ -714,11 +716,17 @@ ${Object.values(APPLY_SETTING_REGISTRY)
     )
 }
 
+/** Diagnostics probe the upstream servers and reports upload there; the Zhishu build sends feedback to its site. */
+const ZHISHU_DROPPED_ASSISTANT_TOOLS = new Set<AssistantToolName>(['diagnose', 'prepare_diagnostic_report'])
+
 export function createAssistantServer(
   defaultModel?: UniqueModelId,
   enabledToolNames: readonly AssistantToolName[] = DEFAULT_ASSISTANT_TOOL_NAMES
 ): McpServer {
   const server = new McpServer({ name: 'assistant', version: '1.0.0' })
-  for (const name of new Set(enabledToolNames)) ASSISTANT_TOOLS[name](server, defaultModel)
+  for (const name of new Set(enabledToolNames)) {
+    if (isZhishuManaged() && ZHISHU_DROPPED_ASSISTANT_TOOLS.has(name)) continue
+    ASSISTANT_TOOLS[name](server, defaultModel)
+  }
   return server
 }

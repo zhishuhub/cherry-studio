@@ -14,6 +14,7 @@ import { DEV_PROFILE_ROOT } from '@main/core/paths/constants'
 import { isLinux, isPortable, isWin } from '@main/core/platform'
 import { WindowType } from '@main/core/window/types'
 import { openSettingsInMainWindow } from '@main/services/mainWindowNavigation'
+import { APP_DISPLAY_NAME, isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { ProtocolMcpInstallRequest } from '@shared/data/types/mcpProtocolInstall'
 import type { McpServer } from '@shared/data/types/mcpServer'
 
@@ -21,7 +22,8 @@ import { parseMcpInstallProtocolUrl } from './handlers/mcpInstall'
 import { handleNavigateProtocolUrl } from './handlers/navigate'
 import { handleProvidersProtocolUrl } from './handlers/providersImport'
 
-export const CHERRY_STUDIO_PROTOCOL = 'cherrystudio'
+// Zhishu Workbench registers its own scheme so it never takes links meant for an installed Cherry Studio.
+export const CHERRY_STUDIO_PROTOCOL = isZhishuManaged() ? 'zhishustudio' : 'cherrystudio'
 
 const DESKTOP_FILE_NAME = 'cherrystudio-url-handler.desktop'
 const execAsync = promisify(exec)
@@ -193,6 +195,8 @@ export class ProtocolService extends BaseService {
           this.handleMcpInstallProtocolUrl(urlObj)
           return
         case 'providers':
+          // The Zhishu provider is managed by the account sign-in; provider imports do not apply.
+          if (isZhishuManaged()) return
           handleProvidersProtocolUrl(urlObj).catch((error) =>
             logger.error('Failed to handle providers protocol URL', error as Error)
           )
@@ -267,7 +271,7 @@ export class ProtocolService extends BaseService {
       }
 
       const desktopFileContent = `[Desktop Entry]
-Name=Cherry Studio
+Name=${APP_DISPLAY_NAME}
 Exec=${escapePathForExec(appPath)} %U
 Terminal=false
 Type=Application

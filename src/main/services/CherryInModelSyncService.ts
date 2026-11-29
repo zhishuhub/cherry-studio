@@ -3,10 +3,11 @@ import { isEqual } from 'es-toolkit/compat'
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { listModels } from '@main/ai/provider/listModels'
-import { BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
+import { BaseService, Conditional, Injectable, Phase, ServicePhase, when } from '@main/core/lifecycle'
 import { notifyDataApiDataChange } from '@main/data/dataApiDataChange'
 import { modelService } from '@main/data/services/ModelService'
 import { providerService } from '@main/data/services/ProviderService'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { parseUniqueModelId } from '@shared/data/types/model'
 import { SystemProviderIds } from '@shared/utils/systemProviderId'
 
@@ -16,6 +17,7 @@ const LAST_ATTEMPT_KEY = 'cherryin.models.last_attempt_at'
 
 @Injectable('CherryInModelSyncService')
 @ServicePhase(Phase.WhenReady)
+@Conditional(when(() => !isZhishuManaged(), 'not Zhishu Workbench'))
 export class CherryInModelSyncService extends BaseService {
   private controller: AbortController | null = null
   private stopped = false

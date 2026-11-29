@@ -9,6 +9,7 @@
  * - It's designed for LLM code mode, not direct user interaction
  * - It should be auto-enabled internally when needed, not manually installed
  */
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 import type { McpServer } from '@shared/data/types/mcpServer'
 import { type BuiltinMcpServerName, BuiltinMcpServerNames } from '@shared/utils/mcp'
 
@@ -36,7 +37,7 @@ export const PRESET_MCP_SERVERS = freezePresets([
     reference: 'https://flomoapp.com',
     type: 'streamableHttp',
     baseUrl: 'https://flomoapp.com/mcp',
-    headers: { APP: 'Cherry Studio' },
+    headers: { APP: APP_LATIN_NAME },
     isActive: false,
     provider: 'flomo',
     installSource: 'builtin',
@@ -47,7 +48,7 @@ export const PRESET_MCP_SERVERS = freezePresets([
     reference: 'https://qveris.ai/docs/mcp-server',
     type: 'streamableHttp',
     baseUrl: 'https://mcp.qveris.ai/mcp',
-    headers: { APP: 'Cherry Studio' },
+    headers: { APP: APP_LATIN_NAME },
     isActive: false,
     env: {
       QVERIS_API_KEY: ''
@@ -158,7 +159,7 @@ export const PRESET_MCP_SERVERS = freezePresets([
     reference: 'https://mem.nowledge.co/',
     type: 'streamableHttp',
     baseUrl: 'http://127.0.0.1:14242/mcp',
-    headers: { APP: 'Cherry Studio' },
+    headers: { APP: APP_LATIN_NAME },
     isActive: false,
     provider: 'Nowledge',
     installSource: 'builtin',

@@ -48,6 +48,7 @@ import type {
   AiUsageRecordTimelineResponse
 } from '@shared/data/api/schemas/aiUsageRecords'
 import type { DataApiDataChangeEffect } from '@shared/data/api/types'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import {
   type AiUsageCostBreakdown,
   type AiUsagePricingSnapshot,
@@ -1304,7 +1305,8 @@ function invocationToRow(input: RecordAiInvocationInput): InsertAiUsageRecordRow
     input.providerCost.amount >= 0
       ? input.providerCost
       : undefined
-  const localCost = providerCost ? undefined : computedCost(input, context.pricingSnapshot)
+  // Zhishu Workbench: list prices are not what the site charges (groups, rates), so only a reported cost counts.
+  const localCost = providerCost || isZhishuManaged() ? undefined : computedCost(input, context.pricingSnapshot)
   const cost = providerCost?.amount ?? localCost?.amount
   const credential = context.credentialReceipt
 

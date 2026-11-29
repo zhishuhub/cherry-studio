@@ -11,9 +11,11 @@ import { loggerService } from '@logger'
 import { BaseService, DependsOn, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { isWin } from '@main/core/platform'
 import { t } from '@main/i18n'
+import { zhishuAccountService } from '@main/services/zhishu/ZhishuAccountService'
 import { crossPlatformSpawn, executeCommand, terminateProcessTree, waitForProcessExit } from '@main/utils/processRunner'
 import { getRawShellEnv, refreshShellEnv } from '@main/utils/shellEnv'
 import { DataApiError, ErrorCode } from '@shared/data/api/errors'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import { parseUniqueModelId, type Model, type UniqueModelId, UniqueModelIdSchema } from '@shared/data/types/model'
 import type { BinaryAvailability } from '@shared/types/binary'
 import {
@@ -418,14 +420,24 @@ export class DeepSeekHarnessService extends BaseService {
   private resolveModel(uniqueModelId: UniqueModelId) {
     const { providerId, modelId } = parseUniqueModelId(UniqueModelIdSchema.parse(uniqueModelId))
     const provider = providerService.getByProviderId(providerId)
+    // The Zhishu build runs on the site's DeepSeek key, whose group can hold models the account's own list lacks.
+    const zhishu = isZhishuManaged() && providerId === ZHISHU_PROVIDER_ID
     let model: Model
     try {
       model = modelService.getByKey(providerId, modelId)
     } catch (error) {
-      if (error instanceof DataApiError && error.code === ErrorCode.NOT_FOUND) {
-        throw new Error(t('deepseek_harness.model_unavailable'))
+      if (!(error instanceof DataApiError && error.code === ErrorCode.NOT_FOUND)) throw error
+      if (!zhishu) throw new Error(t('deepseek_harness.model_unavailable'))
+      model = {
+        id: uniqueModelId,
+        providerId,
+        apiModelId: modelId,
+        name: modelId,
+        capabilities: [],
+        supportsStreaming: true,
+        isEnabled: true,
+        isHidden: false
       }
-      throw error
     }
     if (!provider.isEnabled || !model.isEnabled) throw new Error('The selected DeepSeek Harness model is disabled')
     if (isNonChatModel(model)) throw new Error('The selected DeepSeek Harness model must support chat')
@@ -445,7 +457,9 @@ export class DeepSeekHarnessService extends BaseService {
     }
     const { protocol, baseUrl } = resolveDeepSeekHarnessEndpoint(provider, model)
     const { route, credentialRef } = createDeepSeekHarnessDirectIdentity(provider.id, protocol)
-    const apiKey = providerService.getApiKeys(provider.id, { enabled: true })[0]?.key
+    const apiKey = zhishu
+      ? (await zhishuAccountService.getToolKey('deepseek')).apiKey
+      : providerService.getApiKeys(provider.id, { enabled: true })[0]?.key
     if (!apiKey && !provider.authOptional) throw new Error(`Provider ${provider.id} has no enabled API key`)
 
     return {

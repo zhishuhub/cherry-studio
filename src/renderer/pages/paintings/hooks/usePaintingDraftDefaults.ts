@@ -7,6 +7,7 @@ import { parseUniqueModelId, type UniqueModelId } from '@shared/data/types/model
 import type { PaintingDraftDefaults } from '../model/paintingPipeline'
 import { isAvailablePaintingModel } from '../model/utils/paintingModelOptions'
 import { resolvePaintingProvider } from '../utils/providerSelection'
+import { useZhishuImageModels } from './useZhishuImageModels'
 
 const FALLBACK_PROVIDER = 'zhipu'
 
@@ -50,10 +51,16 @@ export function usePaintingDraftDefaults(providerOptions: string[]) {
     }
   }, [defaultPaintingProvider, providerOptions.length, resolvedProviderId, setDefaultPaintingProvider])
 
-  const draftDefaults = useMemo<PaintingDraftDefaults>(
-    () => ({ providerId: resolvedProviderId, modelId: configuredDefault?.modelId }),
-    [configuredDefault?.modelId, resolvedProviderId]
-  )
+  // The Zhishu build paints only the site's image group: a default outside it falls back to the site's own.
+  const { image: zhishuImage } = useZhishuImageModels()
+  const draftDefaults = useMemo<PaintingDraftDefaults>(() => {
+    const configured = configuredDefault?.modelId
+    if (!zhishuImage) return { providerId: resolvedProviderId, modelId: configured }
+    return {
+      providerId: resolvedProviderId,
+      modelId: configured && zhishuImage.models.includes(configured) ? configured : zhishuImage.model || undefined
+    }
+  }, [configuredDefault?.modelId, resolvedProviderId, zhishuImage])
 
   return draftDefaults
 }

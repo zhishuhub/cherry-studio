@@ -1,6 +1,7 @@
 import { AccountSignOutButton } from '@renderer/components/AccountSignOutButton'
 import { SettingsContentColumn } from '@renderer/components/SettingsPrimitives'
 import { UserProfileEditor } from '@renderer/components/UserProfileEditor'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { SubscriptionSettings } from './SubscriptionSettings'
 
@@ -11,8 +12,9 @@ export function ProfileSettings() {
         <div id="setting-profile-profile">
           <UserProfileEditor />
         </div>
-        <SubscriptionSettings />
-        <AccountSignOutButton />
+        {/* The Cherry account and subscription do not exist in Zhishu Workbench. */}
+        {!isZhishuManaged() && <SubscriptionSettings />}
+        {!isZhishuManaged() && <AccountSignOutButton />}
       </div>
     </SettingsContentColumn>
   )

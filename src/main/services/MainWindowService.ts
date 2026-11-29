@@ -28,6 +28,7 @@ import {
 import { getAppEdition } from '@main/utils/appEdition'
 import { isAllowedHtmlArtifactRequest } from '@main/utils/htmlArtifactRequest'
 import { getWindowsBackgroundMaterial, replaceDevtoolsFont } from '@main/utils/windowUtil'
+import { isZhishuManaged, ZHISHU_APP_KEY, ZHISHU_DEFAULT_SITE } from '@shared/data/presets/zhishu'
 import { IpcChannel } from '@shared/IpcChannel'
 import type { MainWindowInitData } from '@shared/types/mainWindow'
 import { normalizeBrowserEntryUrl, normalizeBrowserUrl } from '@shared/utils/browserUrl'
@@ -545,7 +546,11 @@ export class MainWindowService extends BaseService {
     })
     if (response === 0) {
       await shell.openExternal(
-        getAppEdition() === 'cn' ? 'https://cherryai.com.cn/download' : 'https://cherryai.com/download'
+        isZhishuManaged()
+          ? `${ZHISHU_DEFAULT_SITE}/apps/${ZHISHU_APP_KEY}`
+          : getAppEdition() === 'cn'
+            ? 'https://cherryai.com.cn/download'
+            : 'https://cherryai.com/download'
       )
     }
   }

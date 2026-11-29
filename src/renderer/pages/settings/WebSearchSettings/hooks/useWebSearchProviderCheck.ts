@@ -5,12 +5,13 @@ import { loggerService } from '@logger'
 import { ipcApi } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
 import type { WebSearchCapability, WebSearchProvider } from '@shared/data/preference/preferenceTypes'
+import { APP_DISPLAY_NAME } from '@shared/data/presets/zhishu'
 import { IpcError } from '@shared/ipc/errors/IpcError'
 import { webSearchErrorCodes } from '@shared/ipc/errors/webSearch'
 
 const logger = loggerService.withContext('useWebSearchProviderCheck')
 
-const WEB_SEARCH_CHECK_KEYWORD = 'Cherry Studio'
+const WEB_SEARCH_CHECK_KEYWORD = APP_DISPLAY_NAME
 const WEB_SEARCH_CHECK_URL = 'https://example.com'
 const QUERIT_FETCH_CHECK_URL = 'https://www.querit.ai/en/docs/overview/about'
 

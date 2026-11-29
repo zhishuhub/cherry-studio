@@ -33,6 +33,7 @@ import { createElement } from 'react'
 import { GatewayIcon } from '@renderer/components/icons/GatewayIcon'
 import { McpLogo } from '@renderer/components/icons/SvgIcon'
 import { parseAppRouteUrl } from '@renderer/utils/appRouteUrl'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { isSettingsPath } from '@shared/data/types/settingsPath'
 
 /** Resolve the section label without changing the default settings tab title. */
@@ -67,9 +68,13 @@ export const BUILTIN_TOOLS_GROUP_KEY = 'settings.menuGroups.builtinTools'
  * Adding a settings section requires registering it here, which also makes its
  * title searchable — the settings search baseline is structural, not manual.
  */
-export const settingsMenu: readonly SettingsMenuEntry[] = [
+const SETTINGS_MENU_ENTRIES: readonly SettingsMenuEntry[] = [
   { route: '/settings/profile', titleKey: 'settings.profile.title', icon: createElement(UserRound) },
-  { route: '/settings/provider', titleKey: 'settings.provider.title', icon: createElement(Cloud) },
+  {
+    route: '/settings/provider',
+    titleKey: isZhishuManaged() ? 'zhishu.account.title' : 'settings.provider.title',
+    icon: createElement(Cloud)
+  },
   {
     route: '/settings/local-agents',
     titleKey: 'local_agents.title',
@@ -223,3 +228,30 @@ export const settingsMenu: readonly SettingsMenuEntry[] = [
     groupKey: 'settings.menuGroups.system'
   }
 ]
+
+export const ADVANCED_GROUP_KEY = 'settings.menuGroups.advanced'
+
+/**
+ * Zhishu build: device connections pair the upstream mobile app and the API gateway would let other apps spend
+ * through this account, so both are gone; pages most users never open fold into one 「高级」 entry at the end.
+ */
+const ZHISHU_HIDDEN_ROUTES = new Set(['/settings/device-connections', '/settings/api-gateway'])
+const ZHISHU_ADVANCED_ROUTES = new Set([
+  '/settings/local-models',
+  '/settings/voice',
+  '/settings/channels',
+  '/settings/screenshot',
+  '/settings/dependencies'
+])
+
+export const settingsMenu: readonly SettingsMenuEntry[] = isZhishuManaged()
+  ? [
+      ...SETTINGS_MENU_ENTRIES.filter(
+        (entry) => !ZHISHU_HIDDEN_ROUTES.has(entry.route) && !ZHISHU_ADVANCED_ROUTES.has(entry.route)
+      ),
+      ...SETTINGS_MENU_ENTRIES.filter((entry) => ZHISHU_ADVANCED_ROUTES.has(entry.route)).map((entry) => ({
+        ...entry,
+        groupKey: ADVANCED_GROUP_KEY
+      }))
+    ]
+  : SETTINGS_MENU_ENTRIES

@@ -2,12 +2,14 @@ import { useCallback, useMemo } from 'react'
 
 import { useModels } from '@renderer/hooks/useModel'
 import { getProviderDisplayName, useProviders } from '@renderer/hooks/useProvider'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import { createUniqueModelId, type Model, MODEL_CAPABILITY, type UniqueModelId } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
 
 import type { PaintingData } from '../model/types/paintingData'
 import type { ModelOption } from '../model/types/paintingModel'
 import { getPaintingModelOptions, loadPaintingModelOptions } from '../model/utils/paintingModelOptions'
+import { refreshZhishuImageModels, useZhishuImageModels, zhishuImageModelOption } from './useZhishuImageModels'
 
 export interface PaintingModelCatalogData {
   providers: Provider[]
@@ -65,6 +67,7 @@ export function usePaintingModelCatalog({
   const normalizedApiModelId = painting.model?.trim() ?? ''
   const { providers: dataProviders } = useProviders()
   const { models: dataModels, isLoading } = useModels()
+  const { image: zhishuImage } = useZhishuImageModels()
 
   const providerMap = useMemo(() => new Map(dataProviders.map((provider) => [provider.id, provider])), [dataProviders])
 
@@ -72,10 +75,15 @@ export function usePaintingModelCatalog({
   const optionsByProvider = useMemo(() => {
     const map = new Map<string, ModelOption[]>()
     for (const providerId of providerOptions) {
-      map.set(providerId, getPaintingModelOptions(providerId, dataModels))
+      map.set(
+        providerId,
+        isZhishuManaged() && providerId === ZHISHU_PROVIDER_ID
+          ? (zhishuImage?.models ?? []).map(zhishuImageModelOption)
+          : getPaintingModelOptions(providerId, dataModels)
+      )
     }
     return map
-  }, [dataModels, providerOptions])
+  }, [dataModels, providerOptions, zhishuImage])
 
   const { selectorData, modelOptionMap } = useMemo(() => {
     const providers: Provider[] = []
@@ -168,6 +176,9 @@ export function usePaintingModelCatalog({
     async (providerId: string): Promise<ModelOption[]> => {
       const cached = optionsByProvider.get(providerId)
       if (cached && cached.length > 0) return cached
+      if (isZhishuManaged() && providerId === ZHISHU_PROVIDER_ID) {
+        return (await refreshZhishuImageModels()).models.map(zhishuImageModelOption)
+      }
       return loadPaintingModelOptions(providerId)
     },
     [optionsByProvider]

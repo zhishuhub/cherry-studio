@@ -5,6 +5,7 @@
  */
 
 import { loggerService } from '@logger'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { type BuiltinMcpServerName, BuiltinMcpServerNames } from '@shared/utils/mcp'
 
 const logger = loggerService.withContext('i18n:label')
@@ -204,12 +205,14 @@ const sidebarIconKeyMap = {
   assistants: 'title.chat',
   agents: 'title.work',
   paintings: 'title.paintings',
-  marketplace: 'title.marketplace',
+  // The Zhishu build puts the site's skill square in the marketplace slot.
+  marketplace: isZhishuManaged() ? 'zhishu.skills.title' : 'title.marketplace',
   translate: 'translate.title',
   mini_app: 'miniApp.title',
   knowledge: 'knowledge.title',
   files: 'files.title',
-  code_tools: 'code.title',
+  // The Zhishu build turns Code Mate into the site's one-click setup for coding CLIs.
+  code_tools: isZhishuManaged() ? 'zhishu.cli.title' : 'code.title',
   notes: 'notes.title',
   api_gateway: 'code.api_gateway.title'
 } as const

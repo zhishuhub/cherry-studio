@@ -16,7 +16,7 @@ import { CLAUDE_PERMISSION_MODES, CLAUDE_REASONING_EFFORTS, safeCreateUniqueMode
 
 import { ModelSelectorTrigger } from '../ModelSelectorTrigger'
 import { TogglePill } from '../TogglePill'
-import { ConfigSelectField } from './ConfigFieldPrimitives'
+import { ConfigSelect, ConfigSelectField, type ConfigSelectOption, withCurrentOption } from './ConfigFieldPrimitives'
 
 const MODEL_ROLE_META = {
   fable: { labelKey: 'code.adv.claude.fable_model', supports1M: true },
@@ -95,6 +95,8 @@ export interface ClaudeConfigFieldsProps {
   modelFilter?: (model: Model) => boolean
   onSettingsNavigate?: (navigate: () => void) => void
   gatewayModels?: Map<UniqueModelId, Model>
+  /** Raw model ids to pick tiers from instead of the synced model list (the Zhishu tool key's group). */
+  toolModelOptions?: ConfigSelectOption[]
 }
 
 function getEnv(config: Record<string, unknown>): Record<string, string> {
@@ -154,7 +156,8 @@ export const ClaudeConfigFields: FC<ClaudeConfigFieldsProps> = ({
   providerId,
   modelFilter,
   onSettingsNavigate,
-  gatewayModels
+  gatewayModels,
+  toolModelOptions
 }) => {
   const { t } = useTranslation()
   const [showAllToggles, setShowAllToggles] = useState(false)
@@ -292,16 +295,28 @@ export const ClaudeConfigFields: FC<ClaudeConfigFieldsProps> = ({
             return (
               <div key={field.roleKey} className="flex items-center gap-2">
                 <span className="w-14 shrink-0 text-sm text-foreground">{t(field.labelKey)}</span>
-                <ClaudeRoleModelSelector
-                  value={toProviderModelId(providerId, roleModelId, gatewayModels)}
-                  placeholder={t('settings.models.empty')}
-                  filter={modelFilter}
-                  onSettingsNavigate={onSettingsNavigate}
-                  onSelect={(nextModelId) => {
-                    const nextRawModelId = getRawModelId(nextModelId, gatewayModels)
-                    updateModelRole(field, nextRawModelId ? setClaudeOneMMarker(nextRawModelId, uses1M) : '')
-                  }}
-                />
+                {toolModelOptions ? (
+                  <div className="min-w-0 flex-1">
+                    <ConfigSelect
+                      ariaLabel={t(field.labelKey)}
+                      value={roleModelId || undefined}
+                      placeholder={t('settings.models.empty')}
+                      options={withCurrentOption(toolModelOptions, roleModelId || undefined)}
+                      onChange={(next) => updateModelRole(field, next ? setClaudeOneMMarker(next, uses1M) : '')}
+                    />
+                  </div>
+                ) : (
+                  <ClaudeRoleModelSelector
+                    value={toProviderModelId(providerId, roleModelId, gatewayModels)}
+                    placeholder={t('settings.models.empty')}
+                    filter={modelFilter}
+                    onSettingsNavigate={onSettingsNavigate}
+                    onSelect={(nextModelId) => {
+                      const nextRawModelId = getRawModelId(nextModelId, gatewayModels)
+                      updateModelRole(field, nextRawModelId ? setClaudeOneMMarker(nextRawModelId, uses1M) : '')
+                    }}
+                  />
+                )}
                 <div className="flex w-16 shrink-0 justify-end">
                   {field.supports1M && roleModelId && (
                     <div className="flex items-center gap-1.5">
