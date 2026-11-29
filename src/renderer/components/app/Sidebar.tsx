@@ -1,5 +1,5 @@
 import { arrayMove } from '@dnd-kit/helpers'
-import { CircleOff, LoaderCircle, Settings, WifiOff } from 'lucide-react'
+import { CircleOff, CircleQuestionMark, LoaderCircle, Settings, WifiOff } from 'lucide-react'
 import type { ReactElement, Ref } from 'react'
 import {
   lazy,
@@ -25,6 +25,7 @@ import { useSidebarShortcuts } from '@renderer/hooks/useSidebarShortcuts'
 import { trackSubscriptionEntryView } from '@renderer/services/cherryCloudSubscriptionAnalytics'
 import { openSettingsTab } from '@renderer/services/mainWindowNavigation'
 import { toast } from '@renderer/services/toast'
+import { openZhishuAppPage } from '@renderer/services/zhishuAppPage'
 import { isMac } from '@renderer/utils/platform'
 import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
@@ -194,8 +195,21 @@ export default function Sidebar({
           onNotificationsOpen={() => {
             openingNotificationsRef.current = true
           }}>
-          {/* Help points at upstream docs, release notes and feedback; Zhishu Workbench has none of them. */}
-          {!isZhishuManaged() && (
+          {/* Zhishu Workbench's help is its app page on the site, not the upstream docs and feedback. */}
+          {isZhishuManaged() ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 min-h-8 w-full justify-start gap-2 rounded-md bg-transparent px-2 py-0 text-[13px] text-foreground leading-5"
+              onClick={() => {
+                handleUserMenuOpenChange(false)
+                void openZhishuAppPage()
+              }}>
+              <CircleQuestionMark className="!text-muted-foreground size-4" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-left">{t('zhishu.help')}</span>
+            </Button>
+          ) : (
             <HelpMenu onFeedbackClick={handleOpenFeedback} onRequestClose={() => handleUserMenuOpenChange(false)} />
           )}
         </UserAccountPanel>

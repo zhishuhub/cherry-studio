@@ -1,3 +1,4 @@
+import { application } from '@application'
 import { zhishuAccountService } from '@main/services/zhishu/ZhishuAccountService'
 import {
   getZhishuSkillCatalog,
@@ -23,5 +24,7 @@ export const zhishuHandlers: IpcHandlersFor<typeof zhishuRequestSchemas> = {
   'zhishu.report_skill_install': ({ id }) => reportZhishuSkillInstall(id),
   'zhishu.search_skills': ({ query }) => searchZhishuSkills(query),
   'zhishu.get_image_key': () => zhishuAccountService.getImageKey(),
-  'zhishu.get_tool_key': ({ tool }) => zhishuAccountService.getToolKey(tool)
+  'zhishu.get_tool_key': ({ tool }) => zhishuAccountService.getToolKey(tool),
+  'zhishu.report_error': async ({ message, detail }) =>
+    application.getOptional('ZhishuErrorReportService')?.report({ kind: 'renderer_error', message, detail })
 }

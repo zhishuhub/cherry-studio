@@ -137,13 +137,14 @@ jobs:
             --title "智枢工作台 ${GITHUB_REF_NAME#v}" \
             --notes "智枢工作台 ${GITHUB_REF_NAME#v}，基于 Cherry Studio 修改。安装后用智枢账号登录即可使用。"
 
-      # The website lists this app from tian's built-in app spec (app key zsgzt262); paste these lines into its Files.
+      # The website lists each new Release by itself within an hour (tian syncs zsgzt262 from GitHub Releases);
+      # these lines are only needed to pin a version in tian's built-in app spec by hand.
       - name: Spec lines for the website
         shell: bash
         run: |
           base="https://github.com/${{ github.repository }}/releases/download/${GITHUB_REF_NAME}/"
           {
-            echo "### 网站内置应用（zsgzt262）"
+            echo "### 网站内置应用（zsgzt262）：网站每小时自动同步，下面只在要手动固定版本时用"
             echo "Version: \"${GITHUB_REF_NAME#v}\"，Files 填："
             echo '```go'
             for file in installers/*; do

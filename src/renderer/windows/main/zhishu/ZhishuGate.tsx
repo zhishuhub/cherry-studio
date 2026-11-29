@@ -3,12 +3,14 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 
 import { loggerService } from '@logger'
 import { AppShell } from '@renderer/components/layout/AppShell'
-import { useIpcOn } from '@renderer/ipc'
+import { ipcApi, useIpcOn } from '@renderer/ipc'
 import { useZhishuAccount } from '@renderer/pages/settings/ZhishuSettings'
 
 const logger = loggerService.withContext('ZhishuGate')
 const ZhishuLoginPage = lazy(() => import('./ZhishuLoginPage'))
 const ZhishuWelcome = lazy(() => import('./ZhishuWelcome'))
+// Same cap main applies per run.
+const MAX_REPORTED_ERRORS = 10
 
 type ZhishuGateProps = {
   fallback: ReactElement
@@ -25,6 +27,28 @@ export default function ZhishuGate(props: ZhishuGateProps) {
   const preparedRef = useRef(false)
   const [preparing, setPreparing] = useState(false)
   const [expired, setExpired] = useState(false)
+
+  // Uncaught errors in this window go to the site's error reports; an error repeating in a loop is sent once.
+  useEffect(() => {
+    const sent = new Set<string>()
+    const send = (reason: unknown) => {
+      const error = reason instanceof Error ? reason : null
+      const message = (error?.message || String(reason)).slice(0, 2000)
+      if (sent.has(message) || sent.size >= MAX_REPORTED_ERRORS) return
+      sent.add(message)
+      void ipcApi
+        .request('zhishu.report_error', { message, detail: (error?.stack ?? '').slice(0, 20_000) })
+        .catch(() => {})
+    }
+    const onError = (event: ErrorEvent) => send(event.error ?? event.message)
+    const onRejection = (event: PromiseRejectionEvent) => send(event.reason)
+    window.addEventListener('error', onError)
+    window.addEventListener('unhandledrejection', onRejection)
+    return () => {
+      window.removeEventListener('error', onError)
+      window.removeEventListener('unhandledrejection', onRejection)
+    }
+  }, [])
 
   // The site stopped accepting the key mid-session: straight back to the login page, with a notice.
   useIpcOn('zhishu.signed_out', (next) => {

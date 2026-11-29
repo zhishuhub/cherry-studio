@@ -166,7 +166,12 @@ export const zhishuRequestSchemas = {
   /** A key for the site's image models, for skills that generate images; the site reuses one per account. */
   'zhishu.get_image_key': defineRoute({ input: z.void(), output: zhishuImageKeySchema }),
   /** The key a code tool's config is written with; cached per tool for a while and until sign-out. */
-  'zhishu.get_tool_key': defineRoute({ input: zhishuToolKeyInputSchema, output: zhishuToolKeySchema })
+  'zhishu.get_tool_key': defineRoute({ input: zhishuToolKeyInputSchema, output: zhishuToolKeySchema }),
+  /** An uncaught error in a window, sent on to the site's error reports (deduplicated and capped in main). */
+  'zhishu.report_error': defineRoute({
+    input: z.object({ message: z.string().max(2000), detail: z.string().max(20_000) }),
+    output: z.void()
+  })
 }
 
 export type ZhishuEventSchemas = {

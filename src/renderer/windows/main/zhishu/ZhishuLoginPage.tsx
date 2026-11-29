@@ -1,18 +1,20 @@
 import { KeyRound, LogIn } from 'lucide-react'
 import type { FormEvent } from 'react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button, Input } from '@cherrystudio/ui'
 import { loggerService } from '@logger'
 import AppLogo from '@renderer/assets/images/logo.png'
 import { WindowControls } from '@renderer/components/WindowControls'
+import { ipcApi } from '@renderer/ipc'
 import { useZhishuAccount } from '@renderer/pages/settings/ZhishuSettings'
 import { openExternalWebsite } from '@renderer/services/website'
 import { isWin } from '@renderer/utils/platform'
 import { normalizeZhishuSite, ZHISHU_DEFAULT_SITE } from '@shared/data/presets/zhishu'
 import { IpcError } from '@shared/ipc/errors/IpcError'
 import { zhishuErrorCodes } from '@shared/ipc/errors/zhishu'
+import type { ZhishuUpdateInfo } from '@shared/ipc/schemas/zhishu'
 
 const logger = loggerService.withContext('ZhishuLoginPage')
 
@@ -59,6 +61,14 @@ export default function ZhishuLoginPage({ expired = false }: ZhishuLoginPageProp
   const [password, setPassword] = useState('')
   const [phase, setPhase] = useState<'idle' | 'browser' | 'password'>('idle')
   const [error, setError] = useState(() => (expired ? t('zhishu.login.expired') : ''))
+  // Updates otherwise need a sign-in; a build that cannot sign in must still learn there is a newer one.
+  const [update, setUpdate] = useState<ZhishuUpdateInfo | null>(null)
+  useEffect(() => {
+    void ipcApi
+      .request('zhishu.check_update')
+      .then((info) => setUpdate(info.updateAvailable ? info : null))
+      .catch((checkError: unknown) => logger.warn('Checking for a newer version failed', checkError as Error))
+  }, [])
 
   const showError = (loginError: unknown) => {
     logger.warn('Zhishu sign-in failed', loginError as Error)
@@ -177,6 +187,16 @@ export default function ZhishuLoginPage({ expired = false }: ZhishuLoginPageProp
               <p role="alert" className="m-0 mt-3 text-center text-destructive text-sm">
                 {error}
               </p>
+            )}
+            {update && (
+              <div className="mt-4 flex w-full flex-col items-center gap-1 rounded-xl border border-border px-4 py-3 text-center">
+                <p className="m-0 text-foreground text-sm">
+                  {t('zhishu.login.update_available', { version: update.latest })}
+                </p>
+                <Button type="button" variant="link" size="sm" onClick={() => void openExternalWebsite(update.pageUrl)}>
+                  {t('zhishu.login.update_download')}
+                </Button>
+              </div>
             )}
             <div className="mt-8 flex w-full flex-col items-center gap-2">
               {mode === 'browser' ? (

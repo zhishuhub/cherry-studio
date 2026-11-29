@@ -77,6 +77,11 @@ export type ZhishuInstallerUpdate = {
   size: number
 }
 
+/** A crash or uncaught error the app reports to the site (see `ZhishuErrorReportService`). */
+export type ZhishuErrorReport = { kind: string; message: string; detail: string }
+
+const SITE_PLATFORMS: Partial<Record<NodeJS.Platform, string>> = { win32: 'windows', darwin: 'macos', linux: 'linux' }
+
 function base64Url(buffer: Buffer): string {
   return buffer.toString('base64url')
 }
@@ -331,6 +336,32 @@ export class ZhishuAccountService {
       logger.warn('Reading the Zhishu balance failed', error as Error)
       return { display: '', low: false }
     }
+  }
+
+  /**
+   * Sends a crash or uncaught error to the site, where the admin sees it under this app.
+   * @returns false when signed out (nothing sent); throws when the site does not take it.
+   */
+  async reportError(report: ZhishuErrorReport): Promise<boolean> {
+    const status = this.getStatus()
+    if (!status.loggedIn) return false
+    const response = await net.fetch(`${status.site}/api/apps/connect/error-report`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${providerService.resolveApiKey(ZHISHU_PROVIDER_ID).value}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        app_key: ZHISHU_APP_KEY,
+        version: app.getVersion(),
+        platform: `${SITE_PLATFORMS[process.platform] ?? process.platform}_${process.arch}`,
+        ...report
+      }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    })
+    // An older site without the endpoint answers 404: not taken, so a saved crash report is kept.
+    if (!response.ok) throw new Error(`The site did not take the error report: HTTP ${response.status}`)
+    return true
   }
 
   /** What the account spent today and this month, formatted by the site. */
