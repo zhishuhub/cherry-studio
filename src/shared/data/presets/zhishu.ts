@@ -51,7 +51,7 @@ export function normalizeZhishuSite(input: string): string | null {
   if (!text) return null
   let url: URL
   try {
-    url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`)
+    url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`)
   } catch {
     return null
   }
