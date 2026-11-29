@@ -44,6 +44,7 @@ import { resolveReasoningEffortForModel } from '@shared/ai/reasoning'
 import { parseFunctionCallToolName } from '@shared/ai/tools/mcpToolName'
 import { ErrorCode, isDataApiError } from '@shared/data/api/errors'
 import { type AgentEntity, type AgentPermissionMode, type AgentType } from '@shared/data/api/schemas/agents'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 import { AgentLanguageSchema } from '@shared/data/types/agentLanguage'
 import type { AssistantReplyLanguage } from '@shared/data/types/assistant'
 import { type Model, parseUniqueModelId, type UniqueModelId, UniqueModelIdSchema } from '@shared/data/types/model'
@@ -109,11 +110,11 @@ function resolveModel(raw: string, target: ModelTarget): UniqueModelId {
     provider = providerService.getByProviderId(providerId)
   } catch (error) {
     if (isDataApiError(error) && error.code === ErrorCode.NOT_FOUND) {
-      throw new Error(`Model is not configured in Cherry Studio: ${parsed.data}`)
+      throw new Error(`Model is not configured in ${APP_LATIN_NAME}: ${parsed.data}`)
     }
     throw error
   }
-  if (!model.isEnabled || !provider.isEnabled) throw new Error(`Model is disabled in Cherry Studio: ${parsed.data}`)
+  if (!model.isEnabled || !provider.isEnabled) throw new Error(`Model is disabled in ${APP_LATIN_NAME}: ${parsed.data}`)
   if (!isModelUsableFor(target, provider, model)) {
     throw new Error(
       `Model ${parsed.data} cannot run ${target === 'assistant' ? 'an Assistant' : `a ${target} Agent`}. Choose another model.`

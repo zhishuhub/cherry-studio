@@ -6,7 +6,7 @@ import { type BuiltinAgentDefaults, parseBuiltinAgentDefaults } from '@data/serv
 import { loggerService } from '@logger'
 import { getAppLanguage } from '@main/i18n'
 import { BUILTIN_AGENT_ROLE, type BuiltinAgentRole } from '@shared/ai/builtinAgent'
-import { isZhishuManaged } from '@shared/data/presets/zhishu'
+import { isZhishuManaged, ZHISHU_ASSISTANT_AVATAR, ZHISHU_ASSISTANT_NAME } from '@shared/data/presets/zhishu'
 
 const logger = loggerService.withContext('BuiltinAgentDefinition')
 
@@ -52,7 +52,7 @@ function resolveLocalizedField(value: unknown, language: string): string | undef
 
 /** The Zhishu build's assistant: its own name and brief, and feedback goes to the app page on the site. */
 const ZHISHU_ASSISTANT = {
-  name: { 'en-US': 'Zhishu Assistant', 'zh-CN': '智枢助手' },
+  name: ZHISHU_ASSISTANT_NAME,
   instructions: {
     'en-US':
       '# Zhishu Assistant\n\nWithin Zhishu Workbench, you serve as Zhishu Assistant, its built-in general-purpose Agent and onboarding guide. Help users complete any request using the available tools, and help them get started with Zhishu Workbench, answer product questions and troubleshoot problems. When users report bugs, usability problems or feature ideas, turn them into a clear description and ask them to submit it from Settings → About → Feedback, which opens the app page on the Zhishu website. When asked who you are, introduce yourself as Zhishu Assistant.',
@@ -114,7 +114,7 @@ export function loadBuiltinAgentDefinition(
         name: resolveLocalizedField(ZHISHU_ASSISTANT.name, language),
         type: agentConfig.type,
         instructions: resolveLocalizedField(ZHISHU_ASSISTANT.instructions, language),
-        configuration: { ...agentConfig.configuration, avatar: '🤖' },
+        configuration: { ...agentConfig.configuration, avatar: ZHISHU_ASSISTANT_AVATAR },
         skills: agentConfig.skills?.filter((skill: string) => !ZHISHU_DROPPED_SKILLS.has(skill)),
         disabledTools: agentConfig.disabled_tools
       }

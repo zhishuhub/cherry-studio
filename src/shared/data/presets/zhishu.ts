@@ -21,6 +21,10 @@ export const APP_DISPLAY_NAME = isZhishuManaged() ? '智枢工作台' : 'Cherry 
 /** Product name where only Latin-1 is allowed (HTTP headers) or other software reads it (MCP client info). */
 export const APP_LATIN_NAME = isZhishuManaged() ? 'Zhishu Workbench' : 'Cherry Studio'
 
+/** The built-in assistant's name and avatar in the Zhishu build, both when seeded and when its package is read. */
+export const ZHISHU_ASSISTANT_NAME = { 'en-US': 'Zhishu Assistant', 'zh-CN': '智枢助手' } as const
+export const ZHISHU_ASSISTANT_AVATAR = '🤖'
+
 /** UI languages the Zhishu build ships. */
 export const ZHISHU_LANGUAGES: readonly string[] = ['zh-CN', 'en-US']
 
