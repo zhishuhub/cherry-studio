@@ -1,22 +1,53 @@
 name: Zhishu Workbench release
 
-# 智枢工作台的打包：推 v{上游版本}-zs.{序号} 的 tag 触发，打 Windows（x64）、macOS（Apple 芯片、Intel）
-# 安装程序，直接发正式 Release。不签名、不公证、不发到更新服务器；上游的发布工作流依赖它们自己的密钥，不用。
+# 智枢工作台的打包：在 zhishu 分支上手动触发（workflow_dispatch），版本取 package.json，Release 正文取
+# build/zhishu-release-notes/{版本}.md。三个平台（Windows x64、macOS Apple 芯片、Intel）都打包通过后才建 v{版本} 标签
+# 并发正式 Release；失败了修好再触发，版本号不用变。不签名、不公证、不发到更新服务器；上游的发布工作流依赖它们自己的密钥，不用。
 on:
-  push:
-    tags:
-      - "v*-zs.*"
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: zhishu-release-${{ github.ref_name }}
+  group: zhishu-release
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    name: Check version and notes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Check version, notes and tag
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          case "$version" in
+            *-zs.*) ;;
+            *) echo "::error::package.json version $version is not a Zhishu version (x.y.z-zs.n)"; exit 1 ;;
+          esac
+          notes="build/zhishu-release-notes/${version}.md"
+          if [ ! -s "$notes" ]; then echo "::error::release notes $notes are missing or empty"; exit 1; fi
+          if gh api "repos/${GH_REPO}/git/ref/tags/v${version}" --silent 2>/dev/null; then
+            echo "::error::tag v${version} already exists; bump the version in package.json"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   package:
     name: Package ${{ matrix.name }}
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -44,10 +75,6 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
-
-      - name: Check tag matches app version
-        shell: bash
-        run: test "${GITHUB_REF_NAME}" = "v$(node -p "require('./package.json').version")"
 
       - name: Install Node.js
         uses: actions/setup-node@v7
@@ -127,9 +154,18 @@ jobs:
 
   release:
     name: Publish release
-    needs: package
+    needs: [prepare, package]
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
     steps:
+      - name: Check out release notes
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: build/zhishu-release-notes
+
       - name: Download installers
         uses: actions/download-artifact@v8
         with:
@@ -137,24 +173,26 @@ jobs:
           path: installers
           merge-multiple: true
 
+      # The tag is created here, on the commit that was built, only after every platform packaged.
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" installers/* \
-            --title "智枢工作台 ${GITHUB_REF_NAME#v}" \
-            --notes "智枢工作台 ${GITHUB_REF_NAME#v}，基于 Cherry Studio 修改。安装后用智枢账号登录即可使用。"
+          gh release create "v${VERSION}" installers/* \
+            --target "$GITHUB_SHA" \
+            --title "智枢工作台 ${VERSION}" \
+            --notes-file "build/zhishu-release-notes/${VERSION}.md"
 
       # The website lists each new Release by itself within an hour (tian syncs zsgzt262 from GitHub Releases);
       # these lines are only needed to pin a version in tian's built-in app spec by hand.
       - name: Spec lines for the website
         shell: bash
         run: |
-          base="https://github.com/${{ github.repository }}/releases/download/${GITHUB_REF_NAME}/"
+          base="https://github.com/${{ github.repository }}/releases/download/v${VERSION}/"
           {
             echo "### 网站内置应用（zsgzt262）：网站每小时自动同步，下面只在要手动固定版本时用"
-            echo "Version: \"${GITHUB_REF_NAME#v}\"，Files 填："
+            echo "Version: \"${VERSION}\"，Files 填："
             echo '```go'
             for file in installers/*; do
               name=$(basename "$file")
