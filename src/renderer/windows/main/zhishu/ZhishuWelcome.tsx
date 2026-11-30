@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next'
 
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@cherrystudio/ui'
 import { usePersistCache } from '@data/hooks/useCache'
+import { preferenceService } from '@data/PreferenceService'
 import { openRoute } from '@renderer/services/mainWindowNavigation'
+import { isWin } from '@renderer/utils/platform'
 
 const STARTS = [
   {
@@ -34,6 +36,8 @@ export default function ZhishuWelcome() {
 
   const start = (route?: string) => {
     setSeen(true)
+    // The selection assistant is on from the start; macOS first needs an accessibility grant, so there it stays opt-in.
+    if (isWin) void preferenceService.set('feature.selection.enabled', true)
     if (route) openRoute(route)
   }
 

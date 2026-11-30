@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 
 import { Badge, Button, Dialog, Input, ScrollArea } from '@cherrystudio/ui'
+import { dataApiService } from '@data/DataApiService'
+import { loggerService } from '@logger'
 import { McpLogo } from '@renderer/components/icons/SvgIcon'
 import { ResourceCatalogSearchInput } from '@renderer/components/resourceCatalog/ResourceCatalogSearchInput'
 import { useMcpServers } from '@renderer/hooks/useMcpServer'
@@ -11,6 +13,7 @@ import { useInstalledSkills, useSkillInstall } from '@renderer/hooks/useSkills'
 import { ipcApi } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
 import { openExternalWebsite } from '@renderer/services/website'
+import { BUILTIN_AGENT_ROLE } from '@shared/ai/builtinAgent'
 import type { ZhishuSkillCard } from '@shared/ipc/schemas/zhishu'
 import { zhishuSkillTargets } from '@shared/utils/zhishuSkillCard'
 
@@ -26,6 +29,23 @@ import {
   MarketplaceLoadState
 } from './MarketplaceComponents'
 import { buildMcpServer, fillInputs, mcpServerTemplate, missingInputs } from './zhishuSkillInstall'
+
+const logger = loggerService.withContext('ZhishuSkillSquare')
+
+/** Agents only see MCP servers they list, so 智枢助手 gets each tool from the skill square right away. */
+async function addToZhishuAssistant(serverId: string) {
+  try {
+    const { items } = await dataApiService.get('/agents', {
+      query: { builtinRole: BUILTIN_AGENT_ROLE.ASSISTANT, limit: 1 }
+    })
+    const assistant = items[0]
+    if (!assistant || assistant.mcps?.includes(serverId)) return
+    await dataApiService.patch(`/agents/${assistant.id}`, { body: { mcps: [...(assistant.mcps ?? []), serverId] } })
+  } catch (error) {
+    // The tool is installed either way; the user can still add it in the agent's settings.
+    logger.warn('Adding an MCP tool to the built-in assistant failed', error as Error)
+  }
+}
 
 /** The Zhishu site's skill square: Skills and MCP tools reviewed by the site, installed into this app. */
 export default function ZhishuSkillSquare() {
@@ -175,7 +195,8 @@ function ZhishuSkillDetail({
           if (error) throw new Error(error)
         }
       } else if (mcpTemplate) {
-        await addMcpServer(buildMcpServer(mcpTemplate, values))
+        const server = await addMcpServer(buildMcpServer(mcpTemplate, values))
+        await addToZhishuAssistant(server.id)
       }
       void ipcApi.request('zhishu.report_skill_install', { id: card.id }).catch(() => undefined)
       toast.success(t('zhishu.skills.install_success', { name: card.title }))

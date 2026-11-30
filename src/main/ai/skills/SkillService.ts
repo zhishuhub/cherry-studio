@@ -15,6 +15,7 @@ import { directoryExists } from '@main/utils/legacyFile'
 import { findAllSkillDirectories, findSkillMdPath, parseSkillMetadata } from '@main/utils/markdownParser'
 import { getShellEnv } from '@main/utils/shellEnv'
 import type { InstalledSkill, ListSkillsQuery } from '@shared/data/api/schemas/skills'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { skillErrorCodes } from '@shared/ipc/errors/skill'
 import type { SkillCatalogEntry } from '@shared/types/skill'
 import type {
@@ -130,7 +131,7 @@ export class SkillService {
     return { ...skill, isEnabled: options.isEnabled }
   }
 
-  /** Enable a skill across every existing agent. Used when a new builtin skill is installed. */
+  /** Enable a skill across every existing agent. Used for new builtins and, in Zhishu builds, skill-square skills. */
   enableForAllAgents(skillId: string): void {
     const agentIds = agentGlobalSkillService.upsertJoinForAllAgents(skillId, true)
 
@@ -719,7 +720,8 @@ export class SkillService {
     }
 
     await this.linkMirror(destFolderName, { throwOnError: true })
-    if (isBuiltin) {
+    // Zhishu: a skill from the site's skill square works in every agent at once, like a builtin.
+    if (isBuiltin || (isZhishuManaged() && source === 'marketplace')) {
       this.enableForAllAgents(inserted.id)
     }
 
