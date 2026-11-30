@@ -7090,7 +7090,7 @@
   "zhishu.account.usage": "使用记录",
   "zhishu.account.user": "账号",
   "zhishu.app_name": "智枢工作台",
-  "zhishu.cli.title": "智枢编程助手",
+  "zhishu.cli.title": "编程工具",
   "zhishu.error.invalid_site": "站点地址不正确",
   "zhishu.error.missing_credentials": "请输入账号和密码",
   "zhishu.error.network": "连不上站点，请检查网络后重试。",
