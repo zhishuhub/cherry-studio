@@ -105,6 +105,7 @@ jobs:
           pnpm exec vitest run
           src/shared/data/presets/__tests__/zhishu.test.ts
           src/renderer/pages/settings/ZhishuSettings/__tests__/zhishuDefaults.test.ts
+          src/renderer/components/chat/messages/utils/__tests__/messageGroupDiscussion.test.ts
 
       - name: Type check and build JS bundle
         run: pnpm run build
