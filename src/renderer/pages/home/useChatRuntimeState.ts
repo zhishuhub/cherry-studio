@@ -489,10 +489,11 @@ export function useChatRuntimeState({
     },
     [scrollToBottom, scrollToBottomOnSend, send]
   )
-  // Zhishu: the multi-model bar starts a discussion round through the composer's own send path.
+  // Zhishu: the multi-model bar starts a discussion round through the composer's own send path. Withheld
+  // while a turn is live or awaiting approval, where a new submit would become a steer.
   const chatWrite = useMemo(
-    () => (isZhishuManaged() ? { ...chatWriteActions, sendTurn: sendMessage } : chatWriteActions),
-    [chatWriteActions, sendMessage]
+    () => (isZhishuManaged() && !isTurnBusy ? { ...chatWriteActions, sendTurn: sendMessage } : chatWriteActions),
+    [chatWriteActions, isTurnBusy, sendMessage]
   )
 
   return {

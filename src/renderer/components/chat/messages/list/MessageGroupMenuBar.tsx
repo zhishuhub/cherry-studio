@@ -159,20 +159,23 @@ const MessageGroupMenuBar: FC<Props> = ({
   // Discuss: every model reads all answers and revises its own. Conclude: the selected model sums them up.
   const startDiscussion = async (mode: 'discuss' | 'conclude') => {
     if (!sendMessageTurn || !moderator || discussionAnswers.length < 2 || isStartingDiscussion) return
-    const request = t(mode === 'discuss' ? 'zhishu.discussion.discuss_request' : 'zhishu.discussion.conclude_request')
-    const userMessageParts = buildDiscussionTurnParts(discussionAnswers, {
-      intro: t('zhishu.discussion.intro'),
-      heading: (model) => t('zhishu.discussion.answer_heading', { model }),
-      request,
-      chipLabel: t('zhishu.discussion.chip', { number: discussionAnswers.length }),
-      chipDescription: new Intl.ListFormat(i18n.language).format(discussionAnswers.map((answer) => answer.modelName))
-    })
     setIsStartingDiscussion(true)
     try {
-      await sendMessageTurn(request, {
+      const request = t(mode === 'discuss' ? 'zhishu.discussion.discuss_request' : 'zhishu.discussion.conclude_request')
+      const modelNames = discussionAnswers.map((answer) => answer.modelName)
+      const userMessageParts = buildDiscussionTurnParts(discussionAnswers, {
+        intro: t('zhishu.discussion.intro'),
+        heading: (model) => t('zhishu.discussion.answer_heading', { model }),
+        request,
+        chipLabel: t('zhishu.discussion.chip', { number: discussionAnswers.length }),
+        chipDescription: new Intl.ListFormat(i18n.language).format(modelNames)
+      })
+      const sent = await sendMessageTurn(request, {
         mentionedModels: mode === 'discuss' ? discussionAnswers.map((answer) => answer.modelId) : [moderator.modelId],
         userMessageParts
       })
+      // The send path declines quietly while the conversation history is still loading.
+      if (sent === false) actions.notifyError?.(t('zhishu.discussion.failed'))
     } catch (error) {
       logger.warn('Failed to start a discussion round', error as Error)
       actions.notifyError?.(formatErrorMessageWithPrefix(error, t('zhishu.discussion.failed')))
