@@ -74,6 +74,11 @@ export interface ChatWriteActions {
    */
   setActiveBranch: (throughNodeId: string) => Promise<void>
   refresh: () => Promise<unknown>
+  /** Zhishu builds: send a new user turn at the active leaf from outside the composer (a multi-model discussion). */
+  sendTurn?: (
+    text: string,
+    options: { mentionedModels: UniqueModelId[]; userMessageParts: CherryMessagePart[] }
+  ) => Promise<unknown>
 }
 
 export const ChatWriteContext = createContext<ChatWriteActions | null>(null)

@@ -30,6 +30,7 @@ import { mergeLiveReplies, mergeMessagesById } from '@renderer/utils/message/mer
 import { activeReplyIds, replyParts } from '@renderer/utils/message/messagePartRows'
 import { isRenderableConversationMessage } from '@renderer/utils/message/messageProjection'
 import type { ActiveExecution, ComposerChatTarget } from '@shared/ai/transport'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { CherryMessagePart, CherryUIMessage } from '@shared/data/types/message'
 import type { ServiceTierSelection, UniqueModelId } from '@shared/data/types/model'
 import { hasClearContextPart } from '@shared/data/types/uiParts'
@@ -488,6 +489,11 @@ export function useChatRuntimeState({
     },
     [scrollToBottom, scrollToBottomOnSend, send]
   )
+  // Zhishu: the multi-model bar starts a discussion round through the composer's own send path.
+  const chatWrite = useMemo(
+    () => (isZhishuManaged() ? { ...chatWriteActions, sendTurn: sendMessage } : chatWriteActions),
+    [chatWriteActions, sendMessage]
+  )
 
   return {
     messages: displayMessages,
@@ -495,7 +501,7 @@ export function useChatRuntimeState({
     streamingLayers,
     isTurnBusy,
     shouldRenderHomeComposer,
-    chatWriteActions,
+    chatWriteActions: chatWrite,
     bindMessageListRuntime,
     locateMessage,
     sendMessage,

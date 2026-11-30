@@ -509,6 +509,11 @@ export interface MessageListActions {
   regenerateMessage?: (messageId: string) => void | Promise<void>
   /** Regenerate a specific reply with an explicit model (per-reply retry identity). */
   regenerateMessageUsingModel?: (messageId: string, modelId: UniqueModelId) => void | Promise<void>
+  /** Zhishu builds: send a new turn at the active leaf, such as a multi-model discussion round. */
+  sendMessageTurn?: (
+    text: string,
+    options: { mentionedModels: UniqueModelId[]; userMessageParts: CherryMessagePart[] }
+  ) => Promise<unknown>
 }
 
 export interface MessageListMeta {

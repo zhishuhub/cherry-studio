@@ -1,6 +1,17 @@
-import { Columns2, Expand, Folder, Grid2X2, RotateCcw, Rows3, Shrink, Trash2 } from 'lucide-react'
+import {
+  Columns2,
+  Expand,
+  Folder,
+  Grid2X2,
+  ListChecks,
+  MessagesSquare,
+  RotateCcw,
+  Rows3,
+  Shrink,
+  Trash2
+} from 'lucide-react'
 import type { FC } from 'react'
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button, RowFlex, Tooltip } from '@cherrystudio/ui'
@@ -14,6 +25,8 @@ import type { MultiModelMessageStyle } from '@shared/data/preference/preferenceT
 import { usePartsMap } from '../blocks/MessagePartsContext'
 import { useMessageListActions, useMessageRenderConfig } from '../MessageListProvider'
 import { defaultMessageRenderConfig, type MessageListItem } from '../types'
+import { buildDiscussionTurnParts, collectDiscussionAnswers } from '../utils/messageGroupDiscussion'
+import { isMessageListItemProcessing } from '../utils/messageListItem'
 import MessageGroupModelList from './MessageGroupModelList'
 import MessageGroupSettings from './MessageGroupSettings'
 
@@ -51,6 +64,8 @@ interface Props {
   messages: MessageListItem[]
   selectMessageId: string
   setSelectedMessage: (message: MessageListItem) => void
+  /** The newest answer group of the conversation: only it can start a discussion round. */
+  isLatestGroup?: boolean
 }
 
 const MessageGroupMenuBar: FC<Props> = ({
@@ -58,11 +73,13 @@ const MessageGroupMenuBar: FC<Props> = ({
   setMultiModelMessageStyle,
   messages,
   selectMessageId,
-  setSelectedMessage
+  setSelectedMessage,
+  isLatestGroup = false
 }) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const partsMap = usePartsMap()
   const actions = useMessageListActions()
+  const [isStartingDiscussion, setIsStartingDiscussion] = useState(false)
   const renderConfig = useMessageRenderConfig() ?? defaultMessageRenderConfig
   const foldDisplayMode = renderConfig.multiModelFoldDisplayMode
   const isCompactFoldDisplay = foldDisplayMode === 'compact'
@@ -125,6 +142,42 @@ const MessageGroupMenuBar: FC<Props> = ({
     }
     if (skippedCount > 0) {
       actions.notifyInfo?.(t('message.group.retry_skipped_same_model', { count: skippedCount }))
+    }
+  }
+
+  const sendMessageTurn = actions.sendMessageTurn
+  const discussionAnswers =
+    sendMessageTurn && isLatestGroup && !messages.some(isMessageListItemProcessing)
+      ? collectDiscussionAnswers(messages, partsMap, selectMessageId)
+      : []
+  const selectedMessage = messages.find((message) => message.id === selectMessageId)
+  const selectedModelId =
+    selectedMessage &&
+    resolveUniqueModelId(selectedMessage.modelId, selectedMessage.model ?? selectedMessage.messageSnapshot?.model)
+  const moderator = discussionAnswers.find((answer) => answer.modelId === selectedModelId) ?? discussionAnswers[0]
+
+  // Discuss: every model reads all answers and revises its own. Conclude: the selected model sums them up.
+  const startDiscussion = async (mode: 'discuss' | 'conclude') => {
+    if (!sendMessageTurn || !moderator || discussionAnswers.length < 2 || isStartingDiscussion) return
+    const request = t(mode === 'discuss' ? 'zhishu.discussion.discuss_request' : 'zhishu.discussion.conclude_request')
+    const userMessageParts = buildDiscussionTurnParts(discussionAnswers, {
+      intro: t('zhishu.discussion.intro'),
+      heading: (model) => t('zhishu.discussion.answer_heading', { model }),
+      request,
+      chipLabel: t('zhishu.discussion.chip', { number: discussionAnswers.length }),
+      chipDescription: new Intl.ListFormat(i18n.language).format(discussionAnswers.map((answer) => answer.modelName))
+    })
+    setIsStartingDiscussion(true)
+    try {
+      await sendMessageTurn(request, {
+        mentionedModels: mode === 'discuss' ? discussionAnswers.map((answer) => answer.modelId) : [moderator.modelId],
+        userMessageParts
+      })
+    } catch (error) {
+      logger.warn('Failed to start a discussion round', error as Error)
+      actions.notifyError?.(formatErrorMessageWithPrefix(error, t('zhishu.discussion.failed')))
+    } finally {
+      setIsStartingDiscussion(false)
     }
   }
 
@@ -191,6 +244,32 @@ const MessageGroupMenuBar: FC<Props> = ({
         {multiModelMessageStyle === 'grid' && actions.updateRenderConfig && <MessageGroupSettings />}
       </RowFlex>
       <ActionContainer>
+        {discussionAnswers.length >= 2 && moderator && (
+          <>
+            <Tooltip content={t('zhishu.discussion.discuss_tooltip')} delay={400}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={isStartingDiscussion}
+                onClick={() => void startDiscussion('discuss')}
+                className="h-7 gap-1 px-2 text-xs">
+                <MessagesSquare size={14} />
+                {t('zhishu.discussion.discuss')}
+              </Button>
+            </Tooltip>
+            <Tooltip content={t('zhishu.discussion.conclude_tooltip', { model: moderator.modelName })} delay={400}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={isStartingDiscussion}
+                onClick={() => void startDiscussion('conclude')}
+                className="h-7 gap-1 px-2 text-xs">
+                <ListChecks size={14} />
+                {t('zhishu.discussion.conclude')}
+              </Button>
+            </Tooltip>
+          </>
+        )}
         {hasFailedMessages && (
           <Tooltip content={t('message.group.retry_failed')} delay={600}>
             <Button
