@@ -12,6 +12,7 @@ import { useTimer } from '@renderer/hooks/useTimer'
 import { useToolResult } from '@renderer/hooks/useToolResult'
 import { ipcApi } from '@renderer/ipc'
 import type { McpToolResponse } from '@renderer/types/mcpTool'
+import { mcpServerDisplayName } from '@renderer/utils/zhishuDisplayName'
 import type { DeferredToolOutput, DeferredToolResultRef } from '@shared/ai/transport'
 
 import {
@@ -127,7 +128,7 @@ const MessageMcpTool: FC<Props> = ({ toolResponse }) => {
           <TitleContent>
             <ToolName className="min-w-0 items-center gap-1">
               <span className="truncate">
-                {tool.serverName} : {tool.name}
+                {mcpServerDisplayName(tool.serverName)} : {tool.name}
               </span>
             </ToolName>
             <TitleActions>

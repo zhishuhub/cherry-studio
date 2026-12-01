@@ -14,6 +14,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, ScrollAre
 import { ContextUsageSummary } from '@renderer/components/chat/contextUsage'
 import { useMcpServers } from '@renderer/hooks/useMcpServer'
 import { cn } from '@renderer/utils/style'
+import { mcpServerDisplayName } from '@renderer/utils/zhishuDisplayName'
 import { parseFunctionCallToolName } from '@shared/ai/tools/mcpToolName'
 
 const CATEGORY_KEYS: Record<ContextCategoryKey | 'buffer' | 'free', string> = {
@@ -66,7 +67,7 @@ function resourceLabel(resource: ContextResource, serverNames: ReadonlyMap<strin
   if (resource.category !== 'mcp-tools') return name
   const parsed = parseFunctionCallToolName(name)
   const serverId = resource.source || parsed?.serverPart
-  const server = serverId ? (serverNames.get(serverId) ?? serverId) : undefined
+  const server = serverId ? mcpServerDisplayName(serverNames.get(serverId) ?? serverId) : undefined
   const tool = startCase(parsed?.toolPart ?? name.replace(/^mcp__/, '')).replace(
     /\b(Mcp|Js|Cli|Api|Url|Id|Json|Sql|Http)\b/g,
     (word) => word.toUpperCase()

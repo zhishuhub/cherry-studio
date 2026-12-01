@@ -3,9 +3,11 @@ import useSWR, { useSWRConfig } from 'swr'
 
 import { useDataChange, useInvalidateCache, useQuery } from '@data/hooks/useDataApi'
 import { loggerService } from '@logger'
+import i18n from '@renderer/i18n/resolver'
 import { ipcApi } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
 import { searchSkills } from '@renderer/utils/skillSearch'
+import { zhishuSkillText } from '@shared/data/presets/zhishu'
 import type {
   InstalledSkill,
   LocalSkill,
@@ -155,9 +157,10 @@ function buildAvailableSkills(globalSkills: readonly InstalledSkill[], localSkil
   for (const skill of globalSkills) {
     if (!skill.isEnabled) continue
     seen.add(skill.folderName)
+    const shown = zhishuSkillText(skill, i18n.language)
     available.push({
-      name: skill.name,
-      description: skill.description ?? undefined,
+      name: shown.name,
+      description: shown.description ?? undefined,
       filename: skill.folderName
     })
   }

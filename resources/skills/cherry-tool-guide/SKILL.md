@@ -1,15 +1,15 @@
 ---
 name: cherry-tool-guide
-description: 'Cherry tool routing: bun, uv, rg, knowledge, memory, schedules, skills, MCP, web. Read before shell workarounds.'
+description: 'Cherry tool routing: bun, uv, rg, documents, memory, schedules, skills, MCP, web. Read before shell workarounds.'
 version: 1.8.0
 ---
 
 # Cherry Tool Guide
 
-Cherry Studio provides first-party tools through four MCP servers: `cherry-tools`,
+Zhishu Workbench provides first-party tools through four MCP servers: `cherry-tools`,
 `agent-memory`, `skills`, and `mcp-manager`. Which tools mount depends on the session.
 Shell-capable general agents also get bundled runtimes for local execution. The MCP
-tools act on the running app — the user's knowledge bases, IM channels, schedules,
+tools act on the running app — the user's IM channels, schedules,
 managed CLIs, skill library, and MCP server registry — through boundaries only Cherry
 owns. Shell and file tools cannot reach those app boundaries correctly; use the bundled
 runtimes only for the local execution cases routed below.
@@ -41,13 +41,13 @@ parameter names, enums, and required fields. Read it before every call.
   and report the capability absent. If discovery is unavailable or fails, report that
   limitation instead of asserting nonexistence. Never pretend a call succeeded or
   fabricate a result.
-- **Don't reach around Cherry's mutation boundaries.** Knowledge bases, IM channels,
+- **Don't reach around Cherry's mutation boundaries.** IM channels,
   schedules, managed CLIs, skills, and registered MCP servers are mutated only through
   these tools. Do not shell out to `npm install`, `git clone`, `crontab`, or hand-edit
-  knowledge or MCP settings files to accomplish these — the tool does bookkeeping (registration, scoping, approval, sync)
+  MCP settings files to accomplish these — the tool does bookkeeping (registration, scoping, approval, sync)
   that a raw shell command skips. Shell is fine for *inspection* (e.g. `command -v` to
   probe PATH) — just not to perform the owned mutation.
-- **Honor approval.** `mcp__cherry-tools__kb_manage`, `mcp__cherry-tools__cli_install`,
+- **Honor approval.** `mcp__cherry-tools__cli_install`,
   `mcp__cherry-tools__session_create`, `mcp__cherry-tools__session_send`,
   `mcp__skills__install_skill`, and `mcp__mcp-manager__install_mcp_server` are gated by
   the session's approval mode. Call them only once the user's intent is clear; if approval is
@@ -64,9 +64,7 @@ parameter names, enums, and required fields. Read it before every call.
 | Look up current/online facts, news, docs | `mcp__cherry-tools__web_search` → `mcp__cherry-tools__web_fetch` | [web.md](references/web.md) |
 | Browser interaction (click, forms, screenshots) | Automation REPL when Browser is enabled; load `cherry-browser` | [web.md](references/web.md) |
 | Native desktop applications (open, type, click, screenshots) | Automation REPL when Computer Use is enabled; load `cherry-computer` | [automation.md](references/automation.md) |
-| Answer from the user's own documents | `mcp__cherry-tools__kb_list` → `mcp__cherry-tools__kb_search` → `mcp__cherry-tools__kb_read` | [knowledge.md](references/knowledge.md) |
-| Add / delete / re-index knowledge | `mcp__cherry-tools__kb_manage` (resolve IDs first; needs approval) | [knowledge.md](references/knowledge.md) |
-| Read or convert a local document | `mcp__cherry-tools__to_markdown` → read the returned temporary Markdown path as needed | [documents.md](references/documents.md) |
+| Answer from the user's own documents, or read/convert a local document | Read the files the user points to or attaches; `mcp__cherry-tools__to_markdown` → read the returned temporary Markdown path as needed | [documents.md](references/documents.md) |
 | Recall a past fact, correction, or preference | Server `agent-memory`, tool `memory` (`search`) before re-asking; resolve callable name above | [memory.md](references/memory.md) |
 | Save durable knowledge vs. a one-off event | Server `agent-memory`, tool `memory` (`update` vs. `append`); resolve callable name above | [memory.md](references/memory.md) |
 | Schedule a recurring / future task | `mcp__cherry-tools__cron` (Cherry scheduling only) | [autonomy.md](references/autonomy.md) |
@@ -91,8 +89,8 @@ Distinguish these cases after checking availability as above:
   and any earlier successful discovery; use script/catalog discovery when your session
   offers it. An empty catalog query means no matches in that query's searched set;
   neither result alone proves absence.
-- **The capability is unavailable after resolution.** For example, no knowledge base
-  is in scope, or CLI management is disabled for a shell-less agent. Explain what's
+- **The capability is unavailable after resolution.** For example, CLI management is
+  disabled for a shell-less agent. Explain what's
   missing and what the user can configure; don't work around it with shell/file tools.
   Use the domain reference's availability conditions under the shared procedure above.
 - **The tool is listed but reports a missing dependency** → e.g.
@@ -110,5 +108,4 @@ Not covered here: SDK-native `Read`/`Edit`/`Bash` and orchestration tools; *call
 tools of a third-party (user-configured) MCP server — only registering one is in scope,
 see [mcp.md](references/mcp.md); the AI-SDK chat `read_file` attachment reader (a
 chat-path tool, not exposed on this MCP surface); and the role-specific
-`mcp__assistant__*` navigation/diagnosis tools, which belong to the Cherry Assistant and
-its own guide.
+`mcp__assistant__*` navigation tools, which belong to the Zhishu Assistant.

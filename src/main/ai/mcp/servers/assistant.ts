@@ -27,9 +27,19 @@ import { type AssistantToolName, DEFAULT_ASSISTANT_TOOL_NAMES } from '@main/ai/t
 import { providerChatBaseUrl } from '@main/utils/providerEndpoint'
 import { AgentConfigToolOutputSchema, AssistantCreateToolOutputSchema } from '@shared/ai/agentConfigToolOutput'
 import { ThemeMode } from '@shared/data/preference/preferenceTypes'
-import { APP_LATIN_NAME, isZhishuManaged } from '@shared/data/presets/zhishu'
+import { LOCAL_AGENT_PRESETS } from '@shared/data/presets/localAgents'
+import {
+  APP_DISPLAY_NAME,
+  APP_LATIN_NAME,
+  isZhishuManaged,
+  ZHISHU_DEFAULT_SITE,
+  ZHISHU_LANGUAGES,
+  ZHISHU_PROVIDER_ID,
+  ZHISHU_PROVIDER_NAME
+} from '@shared/data/presets/zhishu'
 import { parseUniqueModelId, type UniqueModelId } from '@shared/data/types/model'
 import type { DoctorRunTier } from '@shared/types/doctor'
+import { isZhishuCliTool } from '@shared/utils/cliConfig'
 import {
   DIAGNOSTIC_DESCRIPTION_MAX_BYTES,
   diagnosticDescriptionByteLength,
@@ -158,7 +168,52 @@ function readProductManifest(): Record<string, unknown> {
   ) {
     throw new Error('Product manifest schema is invalid')
   }
-  return manifestRecord
+  return isZhishuManaged() ? toZhishuManifest(manifestRecord) : manifestRecord
+}
+
+/** Pages the Zhishu build hides or redirects away; the assistant neither lists nor links them. */
+const ZHISHU_HIDDEN_ROUTES = [
+  '/app/api-gateway',
+  '/app/knowledge',
+  '/app/mini-app',
+  '/app/release-notes',
+  '/settings/api-gateway',
+  '/settings/device-connections',
+  '/settings/subscription'
+]
+
+function isZhishuHiddenRoute(route: unknown): boolean {
+  return (
+    typeof route === 'string' &&
+    ZHISHU_HIDDEN_ROUTES.some((hidden) => route === hidden || route.startsWith(`${hidden}/`))
+  )
+}
+
+type ManifestSections = {
+  package: Record<string, unknown>
+  routes?: { primary?: { path?: unknown }[]; all?: unknown[] }
+  locales?: { value: string }[]
+  agents?: { codeCli?: Record<string, unknown> }
+  features?: Record<string, unknown>
+}
+
+/** The bundled manifest describes upstream Cherry Studio; the Zhishu build reports only what it ships. */
+function toZhishuManifest(manifest: Record<string, unknown>): Record<string, unknown> {
+  const { package: packageInfo, routes, locales, agents, features } = manifest as ManifestSections
+  const codeCliTools = LOCAL_AGENT_PRESETS.filter((preset) => !preset.retired && isZhishuCliTool(preset.id))
+  return {
+    ...manifest,
+    package: { ...packageInfo, name: APP_DISPLAY_NAME, homepage: ZHISHU_DEFAULT_SITE },
+    routes: {
+      ...routes,
+      primary: routes?.primary?.filter((entry) => !isZhishuHiddenRoute(entry.path)),
+      all: routes?.all?.filter((route) => !isZhishuHiddenRoute(route))
+    },
+    providers: { count: 1, entries: [{ id: ZHISHU_PROVIDER_ID, name: ZHISHU_PROVIDER_NAME }] },
+    locales: locales?.filter((locale) => ZHISHU_LANGUAGES.includes(locale.value)),
+    agents: { ...agents, codeCli: { ...agents?.codeCli, tools: codeCliTools.map((preset) => preset.name) } },
+    features: Object.fromEntries(Object.entries(features ?? {}).filter(([key]) => key !== 'knowledge'))
+  }
 }
 
 function getManifestNavigationRoutes(manifest: Record<string, unknown>): string[] {

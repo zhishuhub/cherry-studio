@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next'
 
+import { skillDisplayName } from '@renderer/utils/zhishuDisplayName'
+
 import { AgentToolsType, type SkillToolInput, type SkillToolOutput } from '../shared/agentToolTypes'
 import { SkeletonValue, ToolHeader, TruncatedIndicator } from '../shared/GenericTools'
 import type { ToolDisclosureItem } from '../shared/ToolDisclosure'
@@ -7,7 +9,8 @@ import { truncateOutput } from '../shared/truncateOutput'
 
 export function SkillTool({ input, output }: { input?: SkillToolInput; output?: SkillToolOutput }): ToolDisclosureItem {
   const { t } = useTranslation()
-  const skillName = input?.skill ?? input?.name
+  const rawSkillName = input?.skill ?? input?.name
+  const skillName = rawSkillName && skillDisplayName(rawSkillName)
   const { data: truncatedOutput, isTruncated, originalLength } = truncateOutput(output)
 
   return {

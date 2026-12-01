@@ -58,3 +58,80 @@ export function normalizeZhishuSite(input: string): string | null {
   if ((url.protocol !== 'https:' && url.protocol !== 'http:') || !url.hostname || url.username) return null
   return url.origin
 }
+
+type SkillText = { name: string; description: string }
+
+/**
+ * What the bundled skills are called in the Zhishu build's UI. Their folder names and SKILL.md stay as shipped:
+ * the folder name is the skill's id across the app, and the model reads SKILL.md.
+ */
+const ZHISHU_BUILTIN_SKILL_TEXT: Record<string, Record<'zh-CN' | 'en-US', SkillText>> = {
+  'cherry-browser': {
+    'zh-CN': {
+      name: '操作浏览器',
+      description: '让智能体用内置浏览器打开网页、点击、输入、截图。'
+    },
+    'en-US': {
+      name: 'Browser control',
+      description: 'Lets the agent open pages, click, type and take screenshots in the built-in browser.'
+    }
+  },
+  'cherry-computer': {
+    'zh-CN': {
+      name: '操作电脑',
+      description: '让智能体打开电脑上的软件，查看、输入、点击、截图。需要系统授权，你随时可以叫停。'
+    },
+    'en-US': {
+      name: 'Computer control',
+      description: 'Lets the agent open apps on this computer and look, type, click and take screenshots.'
+    }
+  },
+  'cherry-tool-guide': {
+    'zh-CN': {
+      name: '工具使用指南',
+      description: '告诉智能体做什么事该用哪个内置工具，比如记忆、定时任务、技能、联网。'
+    },
+    'en-US': {
+      name: 'Tool guide',
+      description: 'Tells the agent which built-in tool fits each job, like memory, schedules, skills and the web.'
+    }
+  },
+  'find-skills': {
+    'zh-CN': { name: '找技能', description: '你想让智能体做一件新的事时，帮你找到合适的技能并装好。' },
+    'en-US': {
+      name: 'Find skills',
+      description: 'Finds and installs a fitting skill when you ask the agent for something new.'
+    }
+  },
+  'office-transform': {
+    'zh-CN': {
+      name: '整理办公文档',
+      description: '从 Word、Excel、PPT、PDF 里摘出或改写一部分内容，存成新文件，原文件不动。'
+    },
+    'en-US': {
+      name: 'Office documents',
+      description:
+        'Pulls out or edits part of a Word, Excel, PowerPoint or PDF file into a new file; the original stays as is.'
+    }
+  },
+  'skill-creator': {
+    'zh-CN': { name: '做技能', description: '帮你新建或修改技能，并试一试效果好不好。' },
+    'en-US': { name: 'Skill creator', description: 'Helps you create or improve a skill and test how well it works.' }
+  }
+}
+
+type SkillLike = { folderName: string; source: string; name: string; description: string | null }
+
+/** A bundled skill's name and description as the Zhishu build shows them; other skills and builds keep their own. */
+export function zhishuSkillText<T extends SkillLike>(skill: T, language: string): T {
+  const text = isZhishuManaged() && skill.source === 'builtin' ? ZHISHU_BUILTIN_SKILL_TEXT[skill.folderName] : undefined
+  return text ? { ...skill, ...text[toZhishuLanguage(language)] } : skill
+}
+
+/** A skill name as the model passes it; bundled folder names are unique in the library, so they mean the builtin. */
+export function zhishuSkillDisplayName(skillName: string, language: string): string {
+  return zhishuSkillText(
+    { folderName: skillName, source: 'builtin', name: skillName, description: null },
+    language
+  ).name
+}

@@ -42,6 +42,12 @@ const LEGACY_STOCK_SOUL_SHA256_BY_SIZE: ReadonlyMap<number, ReadonlySet<string>>
   [321, new Set(['6aeb1da6822e43670bed8a683ecc22194a1517b9c377988c1f77d48d872618e8'])]
 ])
 
+/** memory/FACT.md exactly as earlier Zhishu builds copied it; it points at the dropped `cherry-assistant-guide`. */
+const ZHISHU_STALE_STOCK_FACT = {
+  size: 495,
+  sha256: '597dec9dab81d1fa5b9cc1367dea89a1c1e65a06302ebfb58f803c89f9433c59'
+}
+
 function sha256(buffer: Buffer): string {
   return createHash('sha256').update(buffer).digest('hex')
 }
@@ -84,6 +90,16 @@ function copyMissingDirSync(src: string, dest: string): void {
       copyTemplateFileSync(srcPath, destPath)
     }
   }
+}
+
+/** Refreshes an untouched stock FACT.md; any user or memory-tool edit changes its bytes and is kept. */
+function replaceStaleStockFact(srcMemoryDir: string, destMemoryDir: string): void {
+  const destFile = path.join(destMemoryDir, 'FACT.md')
+  const destStat = fs.existsSync(destFile) ? fs.lstatSync(destFile) : undefined
+  if (!destStat?.isFile() || destStat.size !== ZHISHU_STALE_STOCK_FACT.size) return
+  if (sha256(fs.readFileSync(destFile)) !== ZHISHU_STALE_STOCK_FACT.sha256) return
+  copyTemplateFileSync(path.join(srcMemoryDir, 'FACT.md'), destFile)
+  logger.info('Replaced stale bundled FACT.md with the current stock file', { destFile })
 }
 
 export { loadBuiltinAgentDefinition } from './builtinAgentDefinition'
@@ -149,6 +165,7 @@ export async function provisionBuiltinAgent(
     const destMemoryDir = path.join(agentDataPath, 'memory')
     if (fs.existsSync(srcMemoryDir)) {
       copyMissingDirSync(srcMemoryDir, destMemoryDir)
+      if (isZhishuManaged()) replaceStaleStockFact(srcMemoryDir, destMemoryDir)
     }
 
     return definition

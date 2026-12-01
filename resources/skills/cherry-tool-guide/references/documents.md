@@ -2,8 +2,7 @@
 
 Covers `mcp__cherry-tools__to_markdown` — converting a supported readable local document
 into Markdown.
-This is distinct from knowledge-base tools, which search documents already indexed by
-Cherry, and from shell runtimes or managed CLIs.
+This is distinct from shell runtimes or managed CLIs.
 
 Get exact argument shapes from the live tool schema — this reference gives routing,
 sequencing, supported formats, and recovery.

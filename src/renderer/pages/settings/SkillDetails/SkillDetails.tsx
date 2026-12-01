@@ -29,6 +29,7 @@ import { useSkillMutationsById } from '@renderer/hooks/resourceCatalog'
 import { useSkillLauncher } from '@renderer/hooks/useSkillLauncher'
 import { ipcApi } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
+import { zhishuSkillText } from '@shared/data/presets/zhishu'
 import { IpcError } from '@shared/ipc/errors/IpcError'
 import { skillErrorCodes } from '@shared/ipc/errors/skill'
 import type { SkillRemoteUpdateCheck } from '@shared/types/skill'
@@ -38,7 +39,7 @@ import { SkillFileBrowser, type SkillFileBrowserHandles } from './SkillFileBrows
 const logger = loggerService.withContext('SkillDetails')
 
 export function SkillDetails({ skillId }: { skillId: string }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const launchSkill = useSkillLauncher()
   // Received from the list route; handed back on return so the list restores the active tab.
@@ -196,6 +197,8 @@ export function SkillDetails({ skillId }: { skillId: string }) {
     )
   }
 
+  const shown = zhishuSkillText(skill, i18n.language)
+
   return (
     <SettingsContentBody
       className="min-h-0 flex-1 overflow-hidden pt-4"
@@ -208,7 +211,7 @@ export function SkillDetails({ skillId }: { skillId: string }) {
         </Button>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h1 className="truncate font-semibold text-foreground text-lg">{skill.name}</h1>
+            <h1 className="truncate font-semibold text-foreground text-lg">{shown.name}</h1>
             {skill.version ? <span className="text-foreground-tertiary text-xs">{skill.version}</span> : null}
             <SkillSourceBadge source={skill.source} sourceUrl={skill.sourceUrl} />
             {folder.data?.access === 'read_only' ? (
@@ -231,7 +234,7 @@ export function SkillDetails({ skillId }: { skillId: string }) {
             </div>
           </div>
           <SettingDescription className="mt-1 line-clamp-2 text-sm leading-5">
-            {skill.description || t('library.skill_detail.no_description')}
+            {shown.description || t('library.skill_detail.no_description')}
           </SettingDescription>
         </div>
         <div

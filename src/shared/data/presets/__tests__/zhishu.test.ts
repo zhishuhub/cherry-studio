@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { isZhishuManaged, normalizeZhishuSite } from '@shared/data/presets/zhishu'
+import { isZhishuManaged, normalizeZhishuSite, zhishuSkillText } from '@shared/data/presets/zhishu'
 
 describe('normalizeZhishuSite', () => {
   it('turns what users type for their site into its https origin', () => {
@@ -29,5 +29,27 @@ describe('isZhishuManaged', () => {
   it('turns on in Zhishu builds', () => {
     vi.stubGlobal('__ZHISHU_MANAGED__', true)
     expect(isZhishuManaged()).toBe(true)
+  })
+})
+
+describe('zhishuSkillText', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const toolGuide = { folderName: 'cherry-tool-guide', source: 'builtin', name: 'cherry-tool-guide', description: 'x' }
+
+  it('shows bundled skills under Zhishu names in the UI language', () => {
+    vi.stubGlobal('__ZHISHU_MANAGED__', true)
+    expect(zhishuSkillText(toolGuide, 'zh-CN').name).toBe('工具使用指南')
+    expect(zhishuSkillText(toolGuide, 'fr-FR').name).toBe('Tool guide')
+    expect(zhishuSkillText(toolGuide, 'zh-CN').folderName).toBe('cherry-tool-guide')
+  })
+
+  it('leaves installed skills and upstream builds as they are', () => {
+    vi.stubGlobal('__ZHISHU_MANAGED__', true)
+    expect(zhishuSkillText({ ...toolGuide, source: 'marketplace' }, 'zh-CN').name).toBe('cherry-tool-guide')
+    vi.unstubAllGlobals()
+    expect(zhishuSkillText(toolGuide, 'zh-CN').name).toBe('cherry-tool-guide')
   })
 })

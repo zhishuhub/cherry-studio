@@ -1,6 +1,8 @@
 import { CallToolResultSchema } from '@modelcontextprotocol/core'
 import { useTranslation } from 'react-i18next'
 
+import { mcpServerDisplayName } from '@renderer/utils/zhishuDisplayName'
+
 import { ToolArgsTable } from '../shared/ArgsTable'
 import { ToolHeader } from '../shared/GenericTools'
 import type { ToolDisclosureItem } from '../shared/ToolDisclosure'
@@ -28,7 +30,7 @@ const getToolDisplayName = (name: string) => {
   if (name.startsWith('mcp__')) {
     const parts = name.substring(5).split('__')
     if (parts.length >= 2) {
-      return `${parts[0]}:${parts.slice(1).join(':')}`
+      return `${mcpServerDisplayName(parts[0])}:${parts.slice(1).join(':')}`
     }
   }
   return name

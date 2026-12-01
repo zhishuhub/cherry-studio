@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next'
 import { Flex, Tooltip } from '@cherrystudio/ui'
 import type { McpToolResponse, NormalToolResponse } from '@renderer/types/mcpTool'
 import type { McpTool } from '@renderer/types/tool'
+import { mcpServerDisplayName } from '@renderer/utils/zhishuDisplayName'
 import { SESSION_CREATE_TOOL_NAME } from '@shared/ai/agentSessionDelivery'
 import { PROVIDER_WEB_SEARCH_TOOL_NAME } from '@shared/ai/builtinTools'
 
@@ -626,11 +627,11 @@ const McpToolHeader: FC<McpToolHeaderProps> = ({
         </span>
         {shimmer ? (
           <PlaceholderShimmerText className="name min-w-0 max-w-full truncate">
-            {tool.serverName} : {tool.name}
+            {mcpServerDisplayName(tool.serverName)} : {tool.name}
           </PlaceholderShimmerText>
         ) : (
           <span className="name min-w-0 max-w-full truncate">
-            {tool.serverName} : {tool.name}
+            {mcpServerDisplayName(tool.serverName)} : {tool.name}
           </span>
         )}
         {autoApproved && (
