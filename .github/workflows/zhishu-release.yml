@@ -58,7 +58,8 @@ jobs:
             arch: x64
             builder: --win --x64
           - name: macos-arm64
-            runner: macos-15
+            # macos-15 arm64 hosts were too scarce to pick the job up (cancelled after queueing); macos-26 is the main pool.
+            runner: macos-26
             platform: mac
             arch: arm64
             builder: --mac --arm64
@@ -85,7 +86,7 @@ jobs:
         if: matrix.platform == 'mac'
         run: brew install python-setuptools
 
-      # The bundled speech helper needs Swift 6.2 (Xcode 26); the macos-15 images default to an older Xcode.
+      # The bundled speech helper needs Swift 6.2 (Xcode 26); macos-15 defaults to an older Xcode, macos-26 may default to a newer one.
       - name: Select Xcode 26
         if: matrix.platform == 'mac'
         run: |
