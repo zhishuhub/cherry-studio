@@ -12,6 +12,7 @@ import {
   SettingsContentColumn
 } from '@renderer/components/SettingsPrimitives'
 import { useTheme } from '@renderer/hooks/useTheme'
+import { useZhishuSetupGift } from '@renderer/hooks/useZhishuSetupGift'
 import { ipcApi } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
 import { openExternalWebsite } from '@renderer/services/website'
@@ -27,10 +28,11 @@ const logger = loggerService.withContext('ZhishuAccountSettings')
 export function ZhishuAccountSettings() {
   const { t } = useTranslation()
   const { theme } = useTheme()
-  const { status, logout, refreshModels, verify } = useZhishuAccount()
+  const { status, logout, refreshModels, showSyncFailure } = useZhishuAccount()
   // Spending changes the balance while the app is open; coming back to the window reads it again.
   const balance = useSWR(status?.loggedIn ? 'zhishu/balance' : null, () => ipcApi.request('zhishu.get_balance'))
   const spend = useSWR(status?.loggedIn ? 'zhishu/spend' : null, () => ipcApi.request('zhishu.get_spend'))
+  const { gift, claiming, claim: claimGift } = useZhishuSetupGift(status?.loggedIn === true)
   const [refreshing, setRefreshing] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const site = status?.site ?? ''
@@ -42,9 +44,7 @@ export function ZhishuAccountSettings() {
       toast.success(t('zhishu.account.models_refreshed'))
     } catch (error) {
       logger.warn('Refreshing Zhishu models failed', error as Error)
-      toast.error(t('zhishu.error.network'))
-      // A revoked key also fails here; checking it brings back the login page in that case.
-      void verify().catch(() => undefined)
+      showSyncFailure(error, () => void handleRefresh())
     } finally {
       setRefreshing(false)
     }
@@ -95,6 +95,23 @@ export function ZhishuAccountSettings() {
             </Button>
           </div>
         </SettingRow>
+        {(gift?.status === 'available' || gift?.status === 'pending') && (
+          <>
+            <Divider className="my-3" />
+            <SettingRow className="gap-3">
+              <SettingRowTitle>{t('zhishu.gift.title', { amount: gift.amountDisplay })}</SettingRowTitle>
+              {gift.status === 'available' ? (
+                <Button size="sm" loading={claiming} onClick={() => void claimGift()}>
+                  {t('zhishu.gift.claim')}
+                </Button>
+              ) : (
+                <span className="text-muted-foreground text-xs">
+                  {t('zhishu.gift.pending', { date: new Date(gift.deadline * 1000).toLocaleDateString() })}
+                </span>
+              )}
+            </SettingRow>
+          </>
+        )}
         <Divider className="my-3" />
         <SettingRow className="gap-3">
           <SettingRowTitle>{t('zhishu.account.usage')}</SettingRowTitle>

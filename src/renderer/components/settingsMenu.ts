@@ -79,8 +79,8 @@ const SETTINGS_MENU_ENTRIES: readonly SettingsMenuEntry[] = [
     route: '/settings/local-agents',
     titleKey: 'local_agents.title',
     icon: createElement(Bot),
-    badgeKey: 'local_agents.beta_badge',
-    badgeTooltipKey: 'local_agents.beta_tooltip'
+    // Zhishu ships these tools ready to use; a Beta badge only worries beginners.
+    ...(isZhishuManaged() ? {} : { badgeKey: 'local_agents.beta_badge', badgeTooltipKey: 'local_agents.beta_tooltip' })
   },
   { route: '/settings/model', titleKey: 'settings.model', icon: createElement(Package) },
   {
@@ -238,8 +238,13 @@ export const ADVANCED_GROUP_KEY = 'settings.menuGroups.advanced'
 const ZHISHU_HIDDEN_ROUTES = new Set(['/settings/device-connections', '/settings/api-gateway'])
 const ZHISHU_ADVANCED_ROUTES = new Set([
   '/settings/local-models',
+  '/settings/computer-use',
+  '/settings/file-processing',
+  '/settings/ocr',
   '/settings/voice',
   '/settings/channels',
+  '/settings/shortcut',
+  '/settings/quick-assistant',
   '/settings/screenshot',
   '/settings/dependencies'
 ])

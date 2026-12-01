@@ -4,6 +4,7 @@ import { getQuickPanelSearchAliases } from '@renderer/components/composer/quickP
 import type { ComposerToolLauncher } from '@renderer/components/composer/toolLauncher'
 import { defineTool, TopicType } from '@renderer/components/composer/tools/types'
 import { type QuickPanelInputAdapter } from '@renderer/components/QuickPanel'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { getBuiltinSlashCommands } from './agentSlashCommands'
 
@@ -70,8 +71,10 @@ const slashCommandsTool = defineTool({
         // Prefer the live SDK catalog for this session (custom commands included); fall back to the
         // static builtin list before the runtime has reported one (e.g. first paint, no run yet).
         const liveCommands = session?.slashCommands?.length ? session.slashCommands : undefined
-        const slashCommands: NonNullable<typeof liveCommands> =
+        // Zhishu: /usage reports the CLI's own plan limits and list-price cost, which don't apply to site keys.
+        const slashCommands: NonNullable<typeof liveCommands> = (
           liveCommands ?? getBuiltinSlashCommands(session?.agentType)
+        ).filter((cmd) => !(isZhishuManaged() && cmd.command === '/usage'))
 
         if (slashCommands.length === 0) {
           return []

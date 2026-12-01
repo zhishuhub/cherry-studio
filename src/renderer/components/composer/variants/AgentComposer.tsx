@@ -89,6 +89,7 @@ import { buildAgentSessionTopicId } from '@shared/ai/agentSessionTopic'
 import { getLocalAgentProtocol, getLocalSessionPermission } from '@shared/ai/localAgent'
 import type { ComposerQueuedMessagePayload } from '@shared/ai/transport'
 import { isManagedCherryCloudModel } from '@shared/data/presets/cherryai'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { AgentEntity } from '@shared/data/types/agent'
 import type { KnowledgeBase } from '@shared/data/types/knowledge'
 import type { CherryMessagePart, CherryUIMessage, FileUIPart } from '@shared/data/types/message'
@@ -511,7 +512,9 @@ interface InnerProps {
 function AgentComposerContextUsage({ model, sessionId }: { model?: Model; sessionId: string }) {
   const { t } = useTranslation()
   const { percentage, usage } = useAgentSessionContextUsage(sessionId, model)
-  const cost = useAgentSessionCost(sessionId)
+  // Zhishu: the CLI prices sessions at official list rates, not what the site charges.
+  const sessionCost = useAgentSessionCost(sessionId)
+  const cost = isZhishuManaged() ? null : sessionCost
   const compaction = useAgentSessionCompaction(sessionId)
   const isCompacting = compaction.status === 'compacting'
   if (isCompacting)

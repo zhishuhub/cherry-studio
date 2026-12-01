@@ -38,6 +38,7 @@ import { toast } from '@renderer/services/toast'
 import { cn } from '@renderer/utils/style'
 import type { EntitySearchItem } from '@shared/data/api/schemas/search'
 import type { GlobalSearchRecentEntry } from '@shared/data/cache/cacheValueTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import {
   areGlobalSearchRecentEntriesEqual,
@@ -94,7 +95,10 @@ type GlobalSearchScope = 'all' | 'messages'
 // listbox id that the search input references via `aria-controls`.
 const GLOBAL_SEARCH_LISTBOX_ID = 'global-search-listbox'
 
-const SEARCH_FILTERS: Exclude<GlobalSearchFilter, 'all'>[] = ['topic', 'session', 'assistant', 'agent', 'knowledge']
+// The Zhishu build hides the knowledge base.
+const SEARCH_FILTERS: Exclude<GlobalSearchFilter, 'all'>[] = isZhishuManaged()
+  ? ['topic', 'session', 'assistant', 'agent']
+  : ['topic', 'session', 'assistant', 'agent', 'knowledge']
 const MESSAGE_SOURCE_FILTER_BUTTONS: Exclude<GlobalMessageSearchSourceFilter, 'all'>[] = ['topic', 'session']
 const SEARCH_SCOPE_CONTROL_CLASS_NAME =
   'h-7 shrink-0 border-border-subtle bg-muted/40 p-0.5 [&_[role=radio]]:h-6 [&_[role=radio]]:px-2 [&_[role=radio]]:text-xs [&_[role=radio]]:leading-none'

@@ -26,6 +26,7 @@ import type {
   ZhishuBalance,
   ZhishuImageKey,
   ZhishuLoginResult,
+  ZhishuSetupGift,
   ZhishuSpend,
   ZhishuStatus,
   ZhishuTool,
@@ -38,6 +39,8 @@ const logger = loggerService.withContext('ZhishuAccountService')
 const LOGIN_TIMEOUT_MS = 5 * 60 * 1000
 const REQUEST_TIMEOUT_MS = 20_000
 const TOOL_KEY_CACHE_MS = 10 * 60 * 1000
+const SETUP_GIFT_STATUSES = ['pending', 'available', 'claimed', 'expired'] as const
+const UNAVAILABLE_SETUP_GIFT: ZhishuSetupGift = { status: 'unavailable', amountDisplay: '', deadline: 0 }
 const CALLBACK_PATH = '/callback'
 
 /** Every endpoint the New API preset routes; all of them go to the signed-in site. */
@@ -336,6 +339,49 @@ export class ZhishuAccountService {
       logger.warn('Reading the Zhishu balance failed', error as Error)
       return { display: '', low: false }
     }
+  }
+
+  /** The site's one-click setup gift for this account; `unavailable` when it can't be read. */
+  async getSetupGift(): Promise<ZhishuSetupGift> {
+    try {
+      return (await this.requestSetupGift('/api/apps/connect/setup-gift')) ?? UNAVAILABLE_SETUP_GIFT
+    } catch (error) {
+      logger.warn('Reading the Zhishu setup gift failed', error as Error)
+      return UNAVAILABLE_SETUP_GIFT
+    }
+  }
+
+  /** Claims the gift; the site's refusal (already claimed, expired, setup not done) is thrown as its message. */
+  async claimSetupGift(): Promise<ZhishuSetupGift> {
+    const gift = await this.requestSetupGift('/api/apps/connect/setup-gift/claim', true)
+    if (!gift) throw new IpcError(zhishuErrorCodes.NETWORK, 'Could not reach the site')
+    return gift
+  }
+
+  private async requestSetupGift(path: string, throwRefusal = false): Promise<ZhishuSetupGift | null> {
+    const status = this.getStatus()
+    if (!status.loggedIn) return null
+    const response = await net.fetch(`${status.site}${path}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${providerService.resolveApiKey(ZHISHU_PROVIDER_ID).value}` },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    })
+    if (response.status === 401) {
+      this.reportUnauthorized()
+      return null
+    }
+    const result = (await response.json()) as {
+      success?: boolean
+      message?: string
+      data?: { status?: string; amount_display?: string; deadline?: number }
+    }
+    if (!result.success) {
+      if (throwRefusal) throw new IpcError(zhishuErrorCodes.REJECTED, result.message || 'The site refused the claim')
+      return null
+    }
+    const giftStatus = SETUP_GIFT_STATUSES.find((value) => value === result.data?.status)
+    if (!giftStatus) return null
+    return { status: giftStatus, amountDisplay: result.data?.amount_display ?? '', deadline: result.data?.deadline ?? 0 }
   }
 
   /**

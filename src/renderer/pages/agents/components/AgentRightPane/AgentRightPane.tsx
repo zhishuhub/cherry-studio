@@ -74,6 +74,7 @@ import type { ResourceListRevealRequest } from '@renderer/components/chat/resour
 import ComposerFloatingCapsule from '@renderer/components/composer/ComposerFloatingCapsule'
 import { FilePreviewNavigationProvider, hasRenderedFilePreview } from '@renderer/components/FilePreview'
 import type { WebviewAnnotationSavedPayload } from '@renderer/components/WebviewAnnotationControls'
+import { ZhishuBalanceCard } from '@renderer/components/ZhishuBalanceCard'
 import { usePreference } from '@renderer/data/hooks/usePreference'
 import { ProjectionReaderProvider } from '@renderer/hooks/agent/ProjectionReaderProvider'
 import { useAgentChildProjection } from '@renderer/hooks/agent/useAgentChildProjection'
@@ -108,6 +109,7 @@ import type { AgentSessionBackgroundTasks } from '@shared/ai/agentSessionBackgro
 import { buildAgentSessionTopicId } from '@shared/ai/agentSessionTopic'
 import { isDeferredToolOutput } from '@shared/ai/transport'
 import { AGENT_WORKSPACE_TYPE, type AgentWorkspaceType } from '@shared/data/api/schemas/agentWorkspaces'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { CherryUIMessage } from '@shared/data/types/message'
 import type { Model } from '@shared/data/types/model'
 import { AbsoluteFilePathSchema } from '@shared/types/file'
@@ -300,6 +302,8 @@ interface AgentRightPaneActions {
 }
 
 interface AgentRightPanelScope {
+  /** The session's browser has a page open (an URL was opened, or the agent is driving it). */
+  browserHasContent: boolean
   browserTitle: string
   developerMode: boolean
   filePreviewSelection: ArtifactPaneFileSelection | null
@@ -1024,6 +1028,7 @@ function AgentRightPaneStateProvider({
   )
   const scope = useMemo<AgentRightPanelScope>(
     () => ({
+      browserHasContent: !!runtime.browserUrl || (!!sessionId && agentBrowserRuntimeService.hasSession(sessionId)),
       browserTitle: t('agent.right_pane.tabs.browser'),
       developerMode: enableDeveloperMode,
       filePreviewSelection: previewFileSelection,
@@ -1046,6 +1051,8 @@ function AgentRightPaneStateProvider({
       meta,
       previewFileSelection,
       resourcePane,
+      runtime.browserUrl,
+      sessionId,
       t
     ]
   )
@@ -1784,7 +1791,9 @@ function AgentDetailsContent() {
   const details = useAgentSessionDetails()
   const status = useAgentRightPaneStatus()
   const { usage, percentage } = useAgentSessionContextUsage(sessionId, meta.model)
-  const cost = useAgentSessionCost(sessionId)
+  // Zhishu: the CLI prices sessions at official list rates, not what the site charges.
+  const sessionCost = useAgentSessionCost(sessionId)
+  const cost = isZhishuManaged() ? null : sessionCost
   const compaction = useAgentSessionCompaction(sessionId)
   const desktopControls = use(DesktopControlsContext)
   const refreshMissingUsage = useEffectEvent(async (sessionId: string) => {
@@ -1838,12 +1847,19 @@ function AgentDetailsContent() {
             : undefined
         }
       />
-      {sessionId && meta.agentId && meta.subscriptionUsageRevision && (
-        <AgentSubscriptionUsage
-          key={JSON.stringify([sessionId, meta.agentId, meta.subscriptionUsageRevision])}
-          agentId={meta.agentId}
-          sessionId={sessionId}
-        />
+      {/* Zhishu agents run on the site's keys: show the account's balance, not the CLI's own plan limits. */}
+      {isZhishuManaged() ? (
+        <ZhishuBalanceCard />
+      ) : (
+        sessionId &&
+        meta.agentId &&
+        meta.subscriptionUsageRevision && (
+          <AgentSubscriptionUsage
+            key={JSON.stringify([sessionId, meta.agentId, meta.subscriptionUsageRevision])}
+            agentId={meta.agentId}
+            sessionId={sessionId}
+          />
+        )
       )}
     </div>
   )
@@ -1900,6 +1916,8 @@ const AGENT_BROWSER_PANE_CAPABILITY = {
     instanceKey: `session:${scope.meta.sessionId ?? ''}:browser`,
     title: scope.browserTitle,
     readiness: scope.meta.sessionId && scope.meta.conversationState !== 'unavailable' ? 'ready' : 'unavailable',
+    // Zhishu: an empty browser (about:blank) is not what a beginner should see first next to a chat.
+    skipAsDefault: isZhishuManaged() && !scope.browserHasContent,
     headerMode: 'content',
     canMaximize: true
   })

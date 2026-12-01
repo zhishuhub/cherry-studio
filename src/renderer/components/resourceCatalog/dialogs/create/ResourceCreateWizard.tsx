@@ -365,7 +365,8 @@ export function ResourceCreateWizard({
       ...(caps.skills ? [capability] : []),
       ...(caps.knowledgeBases ? knowledgeStep : []),
       ...(caps.mcp ? [mcp] : []),
-      channels,
+      // Zhishu: chat-app bots need tokens from those platforms; they stay available in the agent's settings.
+      ...(isZhishuManaged() ? [] : [channels]),
       advanced
     ]
   }, [agentType, kind, t])

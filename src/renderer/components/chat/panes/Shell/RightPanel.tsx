@@ -36,6 +36,8 @@ export interface RightPanelInstance {
    * layout without offering the control; `false` restores the normal layout when the panel opens.
    */
   canMaximize?: boolean
+  /** Ready to open, but not picked when the shell chooses a panel by itself (e.g. an empty browser). */
+  skipAsDefault?: boolean
 }
 
 /** Resolves one panel slot from domain-owned scope; null means the slot has no identity. */
@@ -148,6 +150,7 @@ function findEntry(entries: readonly ResolvedRightPanelEntry[], panelId?: string
 
 function getDefaultEntry(entries: readonly ResolvedRightPanelEntry[]): ResolvedRightPanelEntry | undefined {
   return (
+    entries.find((entry) => entry.readiness === 'ready' && !entry.skipAsDefault) ??
     entries.find((entry) => entry.readiness === 'ready') ??
     entries.find((entry) => entry.readiness === 'pending') ??
     entries[0]

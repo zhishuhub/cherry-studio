@@ -1,4 +1,4 @@
-import { Bot, MessageSquare, Sparkles } from 'lucide-react'
+import { Bot, ImageIcon, MessageSquare, Sparkles } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@cherrystudio/ui'
@@ -21,6 +21,12 @@ const STARTS = [
     description: 'zhishu.welcome.agent_description'
   },
   {
+    route: '/app/paintings',
+    icon: ImageIcon,
+    title: 'zhishu.welcome.paint_title',
+    description: 'zhishu.welcome.paint_description'
+  },
+  {
     route: '/app/marketplace',
     icon: Sparkles,
     title: 'zhishu.welcome.skills_title',
@@ -28,7 +34,7 @@ const STARTS = [
   }
 ] as const
 
-/** Shown once on this computer after signing in: three places to start. */
+/** Shown once on this computer after signing in: four places to start. */
 export default function ZhishuWelcome() {
   const { t } = useTranslation()
   const [seen, setSeen] = usePersistCache('zhishu.welcome.seen')
@@ -63,6 +69,7 @@ export default function ZhishuWelcome() {
             </Button>
           ))}
         </div>
+        <p className="text-muted-foreground text-xs">{t('zhishu.welcome.tools_hint')}</p>
         <Button variant="ghost" size="sm" className="self-end" onClick={() => start()}>
           {t('zhishu.welcome.skip')}
         </Button>

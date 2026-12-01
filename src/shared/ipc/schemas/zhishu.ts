@@ -95,6 +95,19 @@ export const zhishuSkillCardSchema = z.object({
   is_hot: z.boolean().nullish()
 })
 
+/**
+ * The one-time gift for finishing a one-click setup (or signing in here) within 7 days of registering.
+ * `unavailable` when the site could not be asked or does not have the gift.
+ */
+const zhishuSetupGiftSchema = z.object({
+  status: z.enum(['pending', 'available', 'claimed', 'expired', 'unavailable']),
+  /** The gift as the site shows money, e.g. "$5.00"; empty when unknown. */
+  amountDisplay: z.string(),
+  /** Unix seconds after which the gift can no longer be claimed; 0 when unknown. */
+  deadline: z.number()
+})
+export type ZhishuSetupGift = z.infer<typeof zhishuSetupGiftSchema>
+
 /** What the account spent today and this month, formatted by the site; empty when it could not be read. */
 const zhishuSpendSchema = z.object({ today: z.string(), month: z.string() })
 
@@ -154,6 +167,9 @@ export const zhishuRequestSchemas = {
   'zhishu.check_update': defineRoute({ input: z.void(), output: zhishuUpdateInfoSchema }),
   'zhishu.get_balance': defineRoute({ input: z.void(), output: zhishuBalanceSchema }),
   'zhishu.get_spend': defineRoute({ input: z.void(), output: zhishuSpendSchema }),
+  'zhishu.get_setup_gift': defineRoute({ input: z.void(), output: zhishuSetupGiftSchema }),
+  /** Claims the gift; throws with the site's message when it can't be claimed. */
+  'zhishu.claim_setup_gift': defineRoute({ input: z.void(), output: zhishuSetupGiftSchema }),
   /** The site's skill square; cards that fail validation are left out. */
   'zhishu.get_skill_catalog': defineRoute({ input: z.void(), output: zhishuSkillCatalogSchema }),
   /** Counts an install (or a copied install prompt) towards the card's popularity on the site. */
