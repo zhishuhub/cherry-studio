@@ -25,6 +25,7 @@ import { loggerService } from '@logger'
 import { isAbortError } from '@main/utils/error'
 import type { GenerateImageOutput } from '@shared/ai/builtinTools'
 import { isDataApiNotFoundError } from '@shared/data/api/errors'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import {
   type ImageGenerationMode,
   type ImageGenerationSupport,
@@ -98,8 +99,9 @@ export function resolveConfiguredPaintingModel(): ConfiguredPaintingModel | null
   try {
     modelService.getByKey(providerId, modelId)
   } catch (error) {
-    if (isDataApiNotFoundError(error)) return null
-    throw error
+    if (!isDataApiNotFoundError(error)) throw error
+    // The site's image-group models have no local row; `AiService.zhishuImageRouting` stands one in.
+    if (!isZhishuManaged() || providerId !== ZHISHU_PROVIDER_ID) return null
   }
 
   return {
@@ -179,8 +181,11 @@ export async function generateImageFromPrompt(
   }
 
   try {
-    const { files } = await application.get('AiService').generateImage({
+    const aiService = application.get('AiService')
+    const { files } = await aiService.generateImage({
       uniqueModelId,
+      // The same site image key (and stand-in model) the painting page paints with.
+      ...(isZhishuManaged() && (await aiService.zhishuImageRouting(uniqueModelId))),
       prompt: input.prompt,
       mode,
       ...(inputImages && { inputImages }),

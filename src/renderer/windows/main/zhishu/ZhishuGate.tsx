@@ -1,10 +1,14 @@
 import type { ReactElement } from 'react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
+import { useInvalidateCache } from '@data/hooks/useDataApi'
 import { loggerService } from '@logger'
 import { AppShell } from '@renderer/components/layout/AppShell'
 import { ipcApi, useIpcOn } from '@renderer/ipc'
-import { useZhishuAccount } from '@renderer/pages/settings/ZhishuSettings'
+import { setUpZhishuLocalAgents, useZhishuAccount } from '@renderer/pages/settings/ZhishuSettings'
+import { EVENT_NAMES, EventEmitter } from '@renderer/services/EventService'
+import { toast } from '@renderer/services/toast'
 
 const logger = loggerService.withContext('ZhishuGate')
 const ZhishuLoginPage = lazy(() => import('./ZhishuLoginPage'))
@@ -22,7 +26,10 @@ type ZhishuGateProps = {
  * once while a revoked key is dropped and the site's model list and defaults are picked up.
  */
 export default function ZhishuGate(props: ZhishuGateProps) {
-  const { status, error, verify, prepare, applyStatus, hasPendingSignIn } = useZhishuAccount()
+  const { status, error, verify, prepare, refreshModels, applyStatus, hasPendingSignIn, showSyncFailure } =
+    useZhishuAccount()
+  const { t } = useTranslation()
+  const invalidate = useInvalidateCache()
   const loggedIn = status?.loggedIn === true
   const preparedRef = useRef(false)
   const [preparing, setPreparing] = useState(false)
@@ -34,6 +41,8 @@ export default function ZhishuGate(props: ZhishuGateProps) {
     const send = (reason: unknown) => {
       const error = reason instanceof Error ? reason : null
       const message = (error?.message || String(reason)).slice(0, 2000)
+      // Browsers raise this for layout loops that settle on their own; it is not a fault.
+      if (message.startsWith('ResizeObserver loop')) return
       if (sent.has(message) || sent.size >= MAX_REPORTED_ERRORS) return
       sent.add(message)
       void ipcApi
@@ -66,17 +75,38 @@ export default function ZhishuGate(props: ZhishuGateProps) {
     setExpired(false)
     const afterSignIn = hasPendingSignIn()
     if (afterSignIn) setPreparing(true)
-    void (async () => {
+    const run = async (checkKey: boolean) => {
       try {
-        const next = afterSignIn ? null : await verify()
-        if (afterSignIn || next?.loggedIn) await prepare()
+        const next = checkKey ? await verify() : null
+        if (next && !next.loggedIn) return
+        await prepare()
+        // Installs can take minutes; they run behind the open window.
+        void setUpZhishuLocalAgents(() => invalidate('/agents')).catch((setUpError: unknown) =>
+          logger.warn('Setting up the Zhishu agents failed', setUpError as Error)
+        )
       } catch (prepareError) {
         logger.warn('Preparing the Zhishu account failed', prepareError as Error)
+        // Without the site's models nothing can be chatted with, so this must not fail quietly.
+        showSyncFailure(prepareError, () => void run(true))
       } finally {
         setPreparing(false)
       }
-    })()
-  }, [hasPendingSignIn, loggedIn, prepare, verify])
+    }
+    void run(!afterSignIn)
+  }, [hasPendingSignIn, invalidate, loggedIn, prepare, showSyncFailure, verify])
+
+  useEffect(() => {
+    const refresh = async () => {
+      try {
+        await refreshModels()
+        toast.success(t('zhishu.account.models_refreshed'))
+      } catch (refreshError) {
+        logger.warn('Refreshing Zhishu models failed', refreshError as Error)
+        showSyncFailure(refreshError, () => void refresh())
+      }
+    }
+    return EventEmitter.on(EVENT_NAMES.ZHISHU_REFRESH_MODELS, refresh)
+  }, [refreshModels, showSyncFailure, t])
 
   if (!status && !error) return props.fallback
   if (!loggedIn) {

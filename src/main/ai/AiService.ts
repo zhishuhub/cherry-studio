@@ -1223,9 +1223,10 @@ export class AiService extends BaseService {
 
   /**
    * The Zhishu build paints on the site's image key (the one its image one-click setup issues), so image spend is
-   * counted apart and the image group decides the models, whose rows the account's own list may lack.
+   * counted apart and the image group decides the models, whose rows the account's own list may lack. The chat and
+   * agent image tool (`tools/painting.ts`) route through it too.
    */
-  private async zhishuImageRouting(
+  async zhishuImageRouting(
     uniqueModelId: UniqueModelId | undefined
   ): Promise<Pick<AsInProcess<AiImageRequest>, 'resolvedModel' | 'apiKeyOverride'>> {
     if (!isZhishuManaged() || !uniqueModelId) return {}

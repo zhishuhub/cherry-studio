@@ -330,7 +330,12 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
         leadingContent={couldAddImageFile ? <PaintingImageAddButton /> : undefined}
         placeholder={placeholder}
         sendDisabled={
-          generating || submitting || !model || (text.trim().length === 0 && files.length === 0) || missingRequiredImage
+          generating ||
+          submitting ||
+          // Zhishu image models may have no local row; the site's image-group catalog checks them on send.
+          !(model || (isZhishuPainting(painting.providerId) && painting.model)) ||
+          (text.trim().length === 0 && files.length === 0) ||
+          missingRequiredImage
         }
         sendBlockedReason={missingRequiredImage ? t('paintings.edit.image_required') : undefined}
         isLoading={generating}

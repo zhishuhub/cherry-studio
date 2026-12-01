@@ -3,7 +3,17 @@ import type { FC, ReactNode, Ref } from 'react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Button, PageSidePanel, Tooltip, HelpTooltip } from '@cherrystudio/ui'
+import {
+  Button,
+  PageSidePanel,
+  Tooltip,
+  HelpTooltip,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@cherrystudio/ui'
 import { usePreference } from '@data/hooks/usePreference'
 import { loggerService } from '@logger'
 import { DefaultModelSelector } from '@renderer/components/DefaultModelSelector'
@@ -20,12 +30,14 @@ import { useDefaultModel } from '@renderer/hooks/useModel'
 import { useProviders } from '@renderer/hooks/useProvider'
 import { useTheme } from '@renderer/hooks/useTheme'
 import { useTimer } from '@renderer/hooks/useTimer'
+import { useZhishuImageGroupModels } from '@renderer/hooks/useZhishuImageGroupModels'
 import { settingsControlClasses } from '@renderer/pages/settings/settingsStyles'
 import { toast } from '@renderer/services/toast'
 import { scrollIntoView } from '@renderer/utils/dom'
 import { cn } from '@renderer/utils/style'
 import { TRANSLATE_PROMPT } from '@shared/ai/prompts'
-import type { Model } from '@shared/data/types/model'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
+import { createUniqueModelId, isUniqueModelId, type Model, parseUniqueModelId } from '@shared/data/types/model'
 import { isGenerateImageModel, isNonChatModel } from '@shared/utils/model'
 
 const TopicNamingSettings = lazy(() =>
@@ -112,6 +124,42 @@ const ModelSettingRow: FC<ModelSettingRowProps> = ({
     </SettingRow>
   </div>
 )
+
+/** The Zhishu build paints on the site's image key, so the painting model is picked from the site's image group. */
+const ZhishuPaintingModelSelect: FC<{ compact?: boolean }> = ({ compact }) => {
+  const { t } = useTranslation()
+  const [paintingModelId, setPaintingModelId] = usePreference('feature.paintings.default_model_id')
+  const { models, failed, retry } = useZhishuImageGroupModels()
+  const saved = isUniqueModelId(paintingModelId) ? parseUniqueModelId(paintingModelId) : undefined
+  const value = saved?.providerId === ZHISHU_PROVIDER_ID ? saved.modelId : undefined
+  // A saved model the group no longer has stays visible instead of leaving the select blank.
+  const options = value && !models?.includes(value) ? [value, ...(models ?? [])] : (models ?? [])
+  const triggerClassName = cn('w-full min-w-0 flex-1 px-2.5', compact ? 'h-9' : 'h-7.5')
+
+  if (failed && !models) {
+    return (
+      <Button variant="outline" className={cn(triggerClassName, 'justify-start font-normal')} onClick={retry}>
+        <span className="truncate text-muted-foreground">{t('zhishu.paintings.models_failed')}</span>
+      </Button>
+    )
+  }
+  return (
+    <Select
+      value={value}
+      onValueChange={(modelId) => void setPaintingModelId(createUniqueModelId(ZHISHU_PROVIDER_ID, modelId))}>
+      <SelectTrigger aria-label={t('settings.models.painting_model')} className={triggerClassName}>
+        <SelectValue placeholder={t('settings.models.empty')} />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((model) => (
+          <SelectItem key={model} value={model}>
+            {model}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
 
 type ModelSettingsPanel = 'quick-model' | 'translate' | null
 
@@ -343,15 +391,19 @@ const ModelSettings: FC<ModelSettingsProps> = ({
                 icon={<Palette size={16} className="lucide-custom shrink-0 text-foreground" />}
                 title={t('settings.models.painting_model')}
                 description={showDescription ? t('settings.models.painting_model_description') : undefined}>
-                <DefaultModelSelector
-                  model={paintingModel}
-                  providers={providers}
-                  filter={paintingModelFilter}
-                  showSubscriptionOffers={false}
-                  compact={compact}
-                  onSelect={onSelectPainting}
-                  placeholder={t('settings.models.empty')}
-                />
+                {isZhishuManaged() ? (
+                  <ZhishuPaintingModelSelect compact={compact} />
+                ) : (
+                  <DefaultModelSelector
+                    model={paintingModel}
+                    providers={providers}
+                    filter={paintingModelFilter}
+                    showSubscriptionOffers={false}
+                    compact={compact}
+                    onSelect={onSelectPainting}
+                    placeholder={t('settings.models.empty')}
+                  />
+                )}
               </ModelSettingRow>
             </>
           )}

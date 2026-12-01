@@ -11,6 +11,7 @@ import { messageService } from '@main/data/services/MessageService'
 import { getAppLanguage } from '@main/i18n'
 import { isLocalAgentPlaceholderTitle } from '@shared/ai/localAgent'
 import { CHERRYAI_DEFAULT_UNIQUE_MODEL_ID } from '@shared/data/presets/cherryai'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { Message, MessageData, UIMessage } from '@shared/data/types/message'
 import { parseUniqueModelId, type UniqueModelId, UniqueModelIdSchema } from '@shared/data/types/model'
 import type { Topic } from '@shared/data/types/topic'
@@ -224,6 +225,7 @@ export class TopicNamingService {
       ]
 
       const uniqueModelId = this.resolveNamingModelId()
+      if (!uniqueModelId) return
       const title = await this.generateSummaryTitle(
         uniqueModelId,
         topicId,
@@ -321,6 +323,7 @@ export class TopicNamingService {
       if (session.isNameManuallyEdited) return
       if (!canAutoRenameAgentSessionName(session, userText)) return
       const uniqueModelId = this.resolveNamingModelId()
+      if (!uniqueModelId) return
 
       const structuredConversation: StructuredMessage[] = [
         { role: 'user', mainText: cleanMarkdownImages(userText) },
@@ -425,13 +428,19 @@ export class TopicNamingService {
     return (configuredPrompt || FALLBACK_PROMPT).replaceAll('{{language}}', language)
   }
 
-  private resolveNamingModelId(): UniqueModelId {
+  private resolveNamingModelId(): UniqueModelId | null {
     const preferenceService = application.get('PreferenceService')
 
     const configured =
       preferenceService.get('feature.quick_assistant.model_id') ?? preferenceService.get('chat.default_model_id')
     const quickModelId = this.toUsableNamingModelId(configured)
     if (quickModelId) return quickModelId
+    // The Zhishu build has no CherryAI provider: try the chat default, else keep the title from the first message.
+    if (isZhishuManaged()) {
+      const defaultModelId = this.toUsableNamingModelId(preferenceService.get('chat.default_model_id'))
+      if (!defaultModelId) logger.info('No usable model for topic naming yet; skipping', { configured })
+      return defaultModelId
+    }
     if (configured != null) {
       logger.warn('Quick assistant model is not usable for topic naming; falling back to managed CherryAI default', {
         configured

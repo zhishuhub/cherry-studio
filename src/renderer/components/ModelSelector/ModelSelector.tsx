@@ -1,5 +1,5 @@
 import { first } from 'es-toolkit/compat'
-import { CircleSlash, Maximize2, Minimize2, Pin, Settings2 } from 'lucide-react'
+import { CircleSlash, Maximize2, Minimize2, Pin, RefreshCw, Settings2 } from 'lucide-react'
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -23,10 +23,12 @@ import { loggerService } from '@logger'
 import { ModelTag } from '@renderer/components/tags/Model'
 import { DynamicVirtualList, type DynamicVirtualListRef } from '@renderer/components/VirtualList'
 import { useCommandHandler } from '@renderer/hooks/command'
+import { EVENT_NAMES, EventEmitter } from '@renderer/services/EventService'
 import { openSettingsTab } from '@renderer/services/mainWindowNavigation'
 import { toast } from '@renderer/services/toast'
 import { getModelLogoRef } from '@renderer/utils/model'
 import { isDev } from '@renderer/utils/platform'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { isUniqueModelId, type Model, type UniqueModelId } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
 import type { SettingsPath } from '@shared/data/types/settingsPath'
@@ -64,6 +66,8 @@ const MODEL_SELECTOR_DIALOG_HEIGHT = 560
 const DEFAULT_PRIORITIZED_PROVIDER_IDS: readonly string[] = []
 const MODEL_SELECTOR_NAVIGATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Enter'])
 const DEFAULT_MODEL_SELECTOR_KEYBOARD_PAGE_SIZE = Math.max(1, Math.floor(MODEL_SELECTOR_CONTENT_HEIGHT / ITEM_HEIGHT))
+// Zhishu Workbench: the main window's login gate (windows/main/zhishu/ZhishuGate) runs the site model sync, which
+// lives in pages/ and cannot be imported here.
 
 const estimateModelSelectorItemSize = () => ITEM_HEIGHT
 type ModelSelectorScrollAlign = NonNullable<Parameters<DynamicVirtualListRef['scrollToIndex']>[1]>['align']
@@ -777,6 +781,15 @@ export function ModelSelector(props: ModelSelectorProps) {
     closeBeforeSettingsNavigation('/settings/provider')
   }, [closeBeforeSettingsNavigation])
 
+  const handleRefreshZhishuModels = useCallback(() => {
+    if (EventEmitter.listenerCount(EVENT_NAMES.ZHISHU_REFRESH_MODELS) > 0) {
+      void EventEmitter.emit(EVENT_NAMES.ZHISHU_REFRESH_MODELS)
+      return
+    }
+    // Other windows have no gate; the account page there has the same button.
+    closeBeforeSettingsNavigation('/settings/provider')
+  }, [closeBeforeSettingsNavigation])
+
   const handleSelectNone = useCallback(() => {
     emitSelection([])
     setOpen(false)
@@ -936,7 +949,8 @@ export function ModelSelector(props: ModelSelectorProps) {
           <div className="group flex h-7 items-center gap-1 bg-popover px-4 text-[11px] text-muted-foreground">
             <span className="flex h-4 items-center truncate leading-4">{groupTitle}</span>
             {item.titleAction}
-            {item.provider && item.canNavigateToSettings && (
+            {/* Zhishu Workbench: the only provider's page is the account page, which has no model settings. */}
+            {item.provider && item.canNavigateToSettings && !isZhishuManaged() && (
               <Tooltip content={t('navigate.provider_settings')} delay={500}>
                 <Button
                   type="button"
@@ -1087,11 +1101,17 @@ export function ModelSelector(props: ModelSelectorProps) {
 
   const bottomActions = useMemo<SelectorShellBottomAction[]>(() => {
     const actions: SelectorShellBottomAction[] = [
-      {
-        icon: <Settings2 className="size-3.5" />,
-        label: t('models.action.configure_custom'),
-        onClick: handleNavigateToCustomModelSettings
-      }
+      isZhishuManaged()
+        ? {
+            icon: <RefreshCw className="size-3.5" />,
+            label: t('zhishu.account.refresh_models'),
+            onClick: handleRefreshZhishuModels
+          }
+        : {
+            icon: <Settings2 className="size-3.5" />,
+            label: t('models.action.configure_custom'),
+            onClick: handleNavigateToCustomModelSettings
+          }
     ]
 
     if (noneOptionLabel) {
@@ -1105,7 +1125,14 @@ export function ModelSelector(props: ModelSelectorProps) {
     }
 
     return actions
-  }, [handleNavigateToCustomModelSettings, handleSelectNone, noneOptionLabel, rawSelectedModelIds.length, t])
+  }, [
+    handleNavigateToCustomModelSettings,
+    handleRefreshZhishuModels,
+    handleSelectNone,
+    noneOptionLabel,
+    rawSelectedModelIds.length,
+    t
+  ])
 
   const initialListHeight = Math.min(listHeight, MODEL_SELECTOR_CONTENT_HEIGHT)
 

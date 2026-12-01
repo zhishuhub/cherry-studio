@@ -11,7 +11,8 @@ import {
   loginToZhishu,
   loginToZhishuWithPassword,
   prepareZhishuAccount,
-  syncZhishuModels
+  refreshZhishuAccountModels,
+  showZhishuSyncFailure
 } from './zhishuAccount'
 
 const STATUS_KEY = 'zhishu/status'
@@ -64,10 +65,17 @@ export function useZhishuAccount() {
     await invalidate(true)
   }, [invalidate])
 
+  /** 「刷新模型列表」: models, defaults and clean-up as on start; defaults can also move assistants and agents. */
   const refreshModels = useCallback(async () => {
-    await syncZhishuModels()
-    await invalidate(['/models', '/models/*'])
-  }, [invalidate])
+    try {
+      await refreshZhishuAccountModels()
+    } catch (error) {
+      // A revoked key also fails here; checking it brings back the login page in that case.
+      void verify().catch(() => undefined)
+      throw error
+    }
+    await invalidate(true)
+  }, [invalidate, verify])
 
   const cancelLogin = useCallback(() => ipcApi.request('zhishu.cancel_login'), [])
 
@@ -86,6 +94,7 @@ export function useZhishuAccount() {
     refreshModels,
     cancelLogin,
     applyStatus,
-    hasPendingSignIn: hasPendingZhishuSignIn
+    hasPendingSignIn: hasPendingZhishuSignIn,
+    showSyncFailure: showZhishuSyncFailure
   }
 }
