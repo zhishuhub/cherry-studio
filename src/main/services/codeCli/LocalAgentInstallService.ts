@@ -30,6 +30,7 @@ import {
   type LocalAgentUninstallResult
 } from '@shared/ai/localAgent'
 import { CODE_CLI_TOOL_PRESET_BY_EXECUTABLE, type CodeCliToolPreset } from '@shared/data/presets/codeCliTools'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { BinaryInstallByNameRequest } from '@shared/types/binary'
 import { LOCAL_AGENT_WEB_UI_IDS } from '@shared/types/managedTool'
 import { redactSecretText } from '@shared/utils/redaction'
@@ -38,6 +39,13 @@ import { installBinaryAgent } from './installBinary'
 import { cliInstallers, customRemoval, stopAgentHostForUninstall } from './installPolicy'
 import { resolveInstallRecipe, resolveCliInstallRecipe } from './installRecipe'
 import { getBinaryAgentInstallation, ownsNpmExecutable, ownsUvExecutable, uninstallBinaryAgent } from './uninstall'
+import {
+  ensureZhishuNode,
+  findZhishuNodeCommand,
+  publishZhishuNodeCommand,
+  zhishuNodeEnv,
+  zhishuNpm
+} from './zhishuNode'
 
 const logger = loggerService.withContext('LocalAgentInstallService')
 type InstallTarget = Pick<
@@ -341,6 +349,16 @@ export class LocalAgentInstallService extends BaseService {
       return async () => {
         if (!(await uninstallBinaryAgent(target.executable, expectedPath))) throw new Error('Installation changed')
       }
+    const zhishuNode = isZhishuManaged() ? await findZhishuNodeCommand(target.executable, expectedPath) : undefined
+    if (zhishuNode) {
+      const recipe = await this.recipe(target)
+      if (recipe?.manager !== 'npm') return undefined
+      const packageName = recipe.package.replace(/@[^@/]+$/, '')
+      return async () => {
+        await this.run(zhishuNpm(zhishuNode), ['uninstall', '--global', packageName], zhishuNodeEnv(env, zhishuNode))
+        await unlink(expectedPath)
+      }
+    }
     const removeInstallation = await customRemoval(target.executable)
     if (removeInstallation)
       return removeInstallation(expectedPath, env, (args, timeout, includeStderr) =>
@@ -582,6 +600,8 @@ export class LocalAgentInstallService extends BaseService {
           ? { ok: false, reason: 'not_detected' }
           : { ok: true, reused: false, path: installed.path }
       }
+      if (isZhishuManaged() && recipe.manager === 'npm' && !preset.cli)
+        return await this.installWithZhishuNode(preset, recipe, env, systemOnly)
       const failure = await this.installPackage(recipe, env)
       if (failure) return failure
       await refreshShellEnv()
@@ -597,6 +617,27 @@ export class LocalAgentInstallService extends BaseService {
       logger.warn('System agent installation failed', { presetId, detail })
       return { ok: false, reason: 'failed', detail }
     }
+  }
+
+  /**
+   * Zhishu build: npm agents install with the app's private Node.js instead of the system npm. Beginners rarely have
+   * Node.js, DeepSeek Harness needs a newer one than most have, and the private prefix needs no administrator rights.
+   */
+  private async installWithZhishuNode(
+    preset: InstallTarget,
+    recipe: Extract<CliInstallPlan, { manager: 'npm' | 'uv' }>,
+    env: Record<string, string>,
+    systemOnly: boolean
+  ): Promise<LocalAgentInstallResult> {
+    const node = await ensureZhishuNode(AbortSignal.any([this.abort.signal, AbortSignal.timeout(10 * 60_000)]))
+    const failure = await this.installPackage(recipe, zhishuNodeEnv(env, node), zhishuNpm(node))
+    if (failure) return failure
+    await publishZhishuNodeCommand(node, preset.executable)
+    const detected = await this.detect(preset, { systemOnly })
+    application.get('IpcApiService').broadcast('binary.availability_changed', undefined)
+    return detected.source === 'none'
+      ? { ok: false, reason: 'not_detected', manager: 'npm' }
+      : { ok: true, reused: false, path: detected.path }
   }
 
   private async ensureModelDependencies(preset: InstallTarget, executable: string, env: Record<string, string>) {
@@ -631,9 +672,10 @@ export class LocalAgentInstallService extends BaseService {
 
   private async installPackage(
     recipe: Extract<CliInstallPlan, { manager: 'npm' | 'uv' }>,
-    env: Record<string, string>
+    env: Record<string, string>,
+    packageManager?: string
   ): Promise<LocalAgentInstallResult | undefined> {
-    const command = await findExecutableInEnv(recipe.manager, { env })
+    const command = packageManager ?? (await findExecutableInEnv(recipe.manager, { env }))
     if (!command) return { ok: false, reason: 'missing_runtime', manager: recipe.manager }
     if (await this.isManagedPath(command)) return { ok: false, reason: 'managed_runtime', manager: recipe.manager }
     // Refuse redirects into Cherry's managed environment, including package-manager config.
@@ -648,7 +690,9 @@ export class LocalAgentInstallService extends BaseService {
     const environments = await this.installEnvironments(recipe.manager, command, env)
     for (const [index, installEnv] of environments.entries()) {
       try {
-        await this.run(command, recipe.args, installEnv, installEnv === env ? 15 * 60_000 : 3 * 60_000)
+        // Zhishu users are in mainland China, where the mirror is the source that can finish a large package.
+        const timeout = installEnv === env || isZhishuManaged() ? 15 * 60_000 : 3 * 60_000
+        await this.run(command, recipe.args, installEnv, timeout)
         break
       } catch (error) {
         this.abort.signal.throwIfAborted()

@@ -33,6 +33,7 @@ import type {
 } from '@renderer/hooks/agent/useLocalAgentModelSelection'
 import { classifyLocalAgentError } from '@renderer/utils/agent/localAgentError'
 import { cn } from '@renderer/utils/style'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 type ModelOption = { key: string; model?: LocalAgentModelOption; label: string; restriction?: string }
 type ModelSelectorListRow = { type: 'group'; key: string; label: string } | ({ type: 'option' } & ModelOption)
@@ -223,7 +224,13 @@ export function LocalAgentModelSelector({
                     )}
                     <p className={cn('min-w-0 break-words', !authenticationRequired && 'text-destructive')}>
                       {authenticationRequired
-                        ? t(regionRestricted ? 'local_agents.auth_region_unavailable' : 'local_agents.sign_in_required')
+                        ? t(
+                            regionRestricted
+                              ? 'local_agents.auth_region_unavailable'
+                              : isZhishuManaged()
+                                ? 'zhishu.cli.key_unavailable'
+                                : 'local_agents.sign_in_required'
+                          )
                         : classifiedError?.message}
                     </p>
                   </div>

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { qwenPreset } from '@cherrystudio/agent-runtime-qwen-acp'
 import { Button } from '@cherrystudio/ui'
+import { plainLocalAgentModelLabel } from '@renderer/components/localAgent/groupLocalAgentModels'
 import { LocalAgentModelAvatar } from '@renderer/components/localAgent/LocalAgentModelAvatar'
 import { LocalAgentModelSelector } from '@renderer/components/LocalAgentModelSelector'
 import { useLocalAgentModelCatalog } from '@renderer/hooks/agent/useLocalAgentModelCatalog'
@@ -13,6 +14,7 @@ import { openRoute } from '@renderer/services/mainWindowNavigation'
 import { toast } from '@renderer/services/toast'
 import { cn } from '@renderer/utils/style'
 import { getLocalAgentProtocol, type LocalAgentSessionInfo, type LocalAgentSessionView } from '@shared/ai/localAgent'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { AgentEntity } from '@shared/data/types/agent'
 import { parseUniqueModelId } from '@shared/data/types/model'
 import { formatGatewayModelId } from '@shared/utils/apiGateway'
@@ -94,7 +96,12 @@ export function LocalAgentModelControl({
   const value = sessionPicker && !activeGateway && !selection.activeGatewayModel ? activeModel?.id : selection.value
   const followCliLabel = sessionPicker || awaitingSession ? undefined : selection.followCliLabel
   const selectedModel = models.find(({ id }) => id === value)
-  const label = selectedModel?.name || activeModel?.name || value || followCliLabel || t('button.select_model')
+  const modelLabel = selectedModel?.name || activeModel?.name || value
+  // A Zhishu selection the site's list has not loaded (or has dropped) shows its model name, not the raw gateway id.
+  const label =
+    (modelLabel && isZhishuManaged() ? plainLocalAgentModelLabel(modelLabel) : modelLabel) ||
+    followCliLabel ||
+    t('button.select_model')
   const nativeRestriction = awaitingSession
     ? t(awaitingModelOptions ? 'common.loading' : 'local_agents.session_model.connect')
     : sessionPicker
@@ -103,7 +110,7 @@ export function LocalAgentModelControl({
         : status === 'current-only'
           ? t('local_agents.session_model.current_only')
           : status === 'sign-in-required'
-            ? t('local_agents.sign_in_required')
+            ? t(isZhishuManaged() ? 'zhishu.cli.key_unavailable' : 'local_agents.sign_in_required')
             : status === 'empty'
               ? t('local_agents.models_unavailable')
               : t('local_agents.session_model.unsupported')

@@ -1,8 +1,18 @@
 import type { LocalAgentModelOption } from '@renderer/hooks/agent/useLocalAgentModelSelection'
 import { getSearchMatchScore } from '@renderer/utils/model'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+import { isUniqueModelId, parseUniqueModelId } from '@shared/data/types/model'
 
 type ModelEntry = { key: string; label: string; model?: LocalAgentModelOption; score: number }
 type ModelGroup = { key: string; label: string; entries: ModelEntry[] }
+
+const GATEWAY_MODEL_PREFIX = 'gateway-model:'
+
+/** The model name inside a raw gateway option id (`gateway-model:<provider>::<model>`); other labels pass through. */
+export function plainLocalAgentModelLabel(label: string): string {
+  const id = label.startsWith(GATEWAY_MODEL_PREFIX) ? label.slice(GATEWAY_MODEL_PREFIX.length) : label
+  return isUniqueModelId(id) ? parseUniqueModelId(id).modelId : id
+}
 
 export function groupLocalAgentModels(
   models: LocalAgentModelOption[],
@@ -17,12 +27,15 @@ export function groupLocalAgentModels(
   const official: ModelGroup = { key: 'native', label: officialLabel, entries: [] }
   const providers = new Map<string, ModelGroup>()
   const query = search.trim()
+  // Zhishu lists only the site's models: a selection still loading or gone from the site group is no CLI subscription.
+  const zhishu = isZhishuManaged()
   const options =
-    value && !models.some((model) => model.id === value) ? [{ id: value, name: value }, ...models] : models
+    value && !zhishu && !models.some((model) => model.id === value) ? [{ id: value, name: value }, ...models] : models
   for (const model of followCliLabel ? [undefined, ...options] : options) {
     const gateway = model?.source === 'gateway'
     const groupLabel = gateway ? (model.group ?? ungroupedLabel) : officialLabel
-    const label = model ? model.name || model.id : followCliLabel
+    const name = model ? model.name || model.id : followCliLabel
+    const label = name && zhishu ? plainLocalAgentModelLabel(name) : name
     if (!label) continue
     const score = query
       ? getSearchMatchScore(query, [

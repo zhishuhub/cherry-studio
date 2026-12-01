@@ -1,6 +1,7 @@
 import type { SerializedError } from '@renderer/types/error'
 import { isSerializedAiSdkRetryError, isSerializedAiSdkToolCallRepairError } from '@renderer/types/error'
 import { getSafeProviderErrorMessage } from '@shared/ai/providerError'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { classifyErrorCategory, type ErrorCategory, isErrorCategory } from '@shared/utils/errorCategory'
 
 export type { ErrorCategory } from '@shared/utils/errorCategory'
@@ -240,19 +241,21 @@ export function classifyError(error?: SerializedError, providerId?: string): Err
     }
   }
 
+  // Zhishu agents are installed by the app and run on the site's key per tool; there is no CLI login or provider page.
+  const zhishu = isZhishuManaged()
   if (!providerId && getErrorHttpStatus(error) === undefined && isLocalAgentHostRequiredError(error)) {
     return {
       category: 'unknown',
-      i18nKey: 'error.diagnosis.local_agent_host_required',
-      navTarget: '/settings/provider'
+      i18nKey: zhishu ? 'error.diagnosis.zhishu_local_agent_missing' : 'error.diagnosis.local_agent_host_required',
+      navTarget: zhishu ? '/settings/local-agents' : '/settings/provider'
     }
   }
 
   if (!providerId && getErrorHttpStatus(error) === undefined && isLocalAgentAuthenticationMessage(error)) {
     return {
       category: 'auth',
-      i18nKey: 'error.diagnosis.local_agent_auth',
-      navTarget: '/settings/provider'
+      i18nKey: zhishu ? 'error.diagnosis.zhishu_local_agent_auth' : 'error.diagnosis.local_agent_auth',
+      navTarget: zhishu ? '/settings/local-agents' : '/settings/provider'
     }
   }
 

@@ -41,7 +41,8 @@ export async function installBinaryAgent(
   executable: string,
   recipe: Extract<CliInstallPlan, { manager: 'binary' }>,
   signal: AbortSignal,
-  expectedPath?: string
+  expectedPath?: string,
+  allowInternalLinks = false
 ): Promise<string> {
   const previous = expectedPath ? await getBinaryAgentInstallation(executable, expectedPath) : undefined
   if (expectedPath && !previous) throw new Error('This binary installation cannot be upgraded automatically')
@@ -116,8 +117,16 @@ export async function installBinaryAgent(
         filter: (entryPath, entry) => {
           if (invalidEntry) return false
           try {
-            inside(content, entryPath)
-            if (!('type' in entry) || (entry.type !== 'File' && entry.type !== 'Directory'))
+            const target = inside(content, entryPath)
+            // Runtime archives such as Node.js link bin/npm to a file inside their own tree.
+            const internalLink =
+              allowInternalLinks &&
+              'type' in entry &&
+              entry.type === 'SymbolicLink' &&
+              !!entry.linkpath &&
+              !path.isAbsolute(entry.linkpath) &&
+              !isOutsidePath(path.relative(content, path.resolve(path.dirname(target), entry.linkpath)))
+            if (!('type' in entry) || (entry.type !== 'File' && entry.type !== 'Directory' && !internalLink))
               throw new Error('Unsupported archive entry type')
             unpacked += entry.size
             if (unpacked > MAX_ARCHIVE_BYTES * 2) throw new Error('Agent archive expands beyond limit')

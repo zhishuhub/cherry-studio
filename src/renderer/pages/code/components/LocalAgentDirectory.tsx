@@ -831,12 +831,14 @@ export function LocalAgentDetails({
       setOpeningChat(false)
     }
   }
+  // Zhishu agents run on the site's key for each tool, so a sign-in failure means that key, not a CLI account.
+  const zhishu = isZhishuManaged()
   const checkError = (response: LocalAgentCheckResult) =>
     response.status === 'not-installed'
-      ? t('local_agents.install_required')
+      ? t(zhishu ? 'zhishu.cli.install_required' : 'local_agents.install_required')
       : [
           response.status === 'authentication-required'
-            ? t('local_agents.login_required')
+            ? t(zhishu ? 'zhishu.cli.key_unavailable' : 'local_agents.login_required')
             : response.status === 'incompatible'
               ? t('local_agents.incompatible')
               : t('common.error'),
@@ -875,6 +877,12 @@ export function LocalAgentDetails({
     try {
       const response = await onInstall(preset.id, targetVersion, systemOnly)
       if (response.ok) setConnection(undefined)
+      // There is no CLI sign-in to wait for in the Zhishu build, so a fresh install is switched on right away.
+      if (response.ok && !targetVersion && zhishu) {
+        if (initial.enabled || (await save({ enabled: true }, agent?.name ?? preset.name, 'toggle')))
+          setResult({ ok: true, message: t('zhishu.cli.install_ready') })
+        return
+      }
       setResult({
         ok: response.ok,
         message: response.ok
@@ -1079,7 +1087,7 @@ export function LocalAgentDetails({
           <span className="block">{t('settings.models.manage.sync_pull_failed')}</span>
         )}
         {classifiedError?.kind === 'authentication'
-          ? t('local_agents.sign_in_required')
+          ? t(zhishu ? 'zhishu.cli.key_unavailable' : 'local_agents.sign_in_required')
           : classifiedError?.kind === 'region'
             ? t('local_agents.auth_region_unavailable')
             : classifiedError?.message}
@@ -1113,7 +1121,8 @@ export function LocalAgentDetails({
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               <LocalAgentIcon presetId={preset?.id} size={26} variant="card" />
               <h1 className="truncate text-[15px] leading-tight font-semibold text-foreground">
-                {preset ? (
+                {/* The Zhishu build does not send beginners to the CLIs' English upstream docs. */}
+                {preset && !zhishu ? (
                   <a className="text-inherit no-underline" href={preset.helpUrl} target="_blank" rel="noreferrer">
                     {displayName}
                   </a>
@@ -1231,7 +1240,7 @@ export function LocalAgentDetails({
                           {connection.status === 'ready'
                             ? t('agent.channels.connected')
                             : connection.status === 'authentication-required'
-                              ? t('local_agents.login_required')
+                              ? t(zhishu ? 'zhishu.cli.key_unavailable_short' : 'local_agents.login_required')
                               : t('local_agents.check_failed')}
                           {connection.status === 'ready' &&
                             connection.peerVersion &&
@@ -1391,17 +1400,17 @@ export function LocalAgentDetails({
               )
             )}
           </div>
-          <footer
-            className={cn(
-              modelSettingsDetailClasses.contentMaxWidth,
-              'mt-auto flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-muted/30 px-3.5 py-2 text-xs text-muted-foreground'
-            )}>
-            <div className="flex min-w-0 items-center gap-2">
-              <Info className="lucide-custom size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="min-w-0">{t('local_agents.beta_banner')}</span>
-            </div>
-            {/* Feedback goes to the Zhishu site, not the upstream issue tracker. */}
-            {!isZhishuManaged() && (
+          {/* The banner points to upstream FAQ and feedback, which the Zhishu build does not offer. */}
+          {!zhishu && (
+            <footer
+              className={cn(
+                modelSettingsDetailClasses.contentMaxWidth,
+                'mt-auto flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-muted/30 px-3.5 py-2 text-xs text-muted-foreground'
+              )}>
+              <div className="flex min-w-0 items-center gap-2">
+                <Info className="lucide-custom size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0">{t('local_agents.beta_banner')}</span>
+              </div>
               <a
                 href={LOCAL_AGENTS_FEEDBACK_ISSUE_URL}
                 target="_blank"
@@ -1410,8 +1419,8 @@ export function LocalAgentDetails({
                 {t('local_agents.beta_banner_link')}
                 <ExternalLink className="lucide-custom size-3" aria-hidden />
               </a>
-            )}
-          </footer>
+            </footer>
+          )}
         </ScrollArea>
       </div>
       {children}
