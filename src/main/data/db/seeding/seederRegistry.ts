@@ -24,6 +24,7 @@ import { SelectionActionItemsUpgradeSeeder } from './seeders/selectionActionItem
 import { SidebarShortcutMigrationSeeder } from './seeders/sidebarShortcutMigrationSeeder'
 import { TranslateLanguageSeeder } from './seeders/translateLanguageSeeder'
 import { WebSearchPreferenceUpgradeSeeder } from './seeders/WebSearchPreferenceUpgradeSeeder'
+import { ZhishuSidebarShortcutSeeder } from './seeders/zhishuSidebarShortcutSeeder'
 
 /**
  * All seeders in execution order.
@@ -56,6 +57,8 @@ export const seeders: ISeeder[] = [
   new MessageNavigationUpgradeSeeder(),
   new ConversationListSortSeeder(),
   new PreferenceSeeder(),
+  // After PreferenceSeeder so a fresh install already has the default shortcuts to rewrite.
+  new ZhishuSidebarShortcutSeeder(),
   new TranslateLanguageSeeder(),
   new LocalModelSeeder(),
   new MiniAppSeeder(),
