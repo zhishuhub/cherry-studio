@@ -3,8 +3,14 @@ name: Zhishu Workbench release
 # 智枢工作台的打包：在 zhishu 分支上手动触发（workflow_dispatch），版本取 package.json，Release 正文取
 # build/zhishu-release-notes/{版本}.md。三个平台（Windows x64、macOS Apple 芯片、Intel）都打包通过后才建 v{版本} 标签
 # 并发正式 Release；失败了修好再触发，版本号不用变。不签名、不公证、不发到更新服务器；上游的发布工作流依赖它们自己的密钥，不用。
+# 填 add_platform 时只补打这一个平台（按已发布的 v{版本} 标签的代码），打好追加到那个 Release，不建新标签。
 on:
   workflow_dispatch:
+    inputs:
+      add_platform:
+        description: "Only rebuild this platform and add it to the already published release (windows-x64 / macos-arm64 / macos-x64); empty = normal release"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -19,6 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      ref: ${{ steps.version.outputs.ref }}
+      matrix: ${{ steps.version.outputs.matrix }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -31,6 +39,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          ADD_PLATFORM: ${{ inputs.add_platform }}
         run: |
           version=$(node -p "require('./package.json').version")
           case "$version" in
@@ -39,11 +48,30 @@ jobs:
           esac
           notes="build/zhishu-release-notes/${version}.md"
           if [ ! -s "$notes" ]; then echo "::error::release notes $notes are missing or empty"; exit 1; fi
-          if gh api "repos/${GH_REPO}/git/ref/tags/v${version}" --silent 2>/dev/null; then
-            echo "::error::tag v${version} already exists; bump the version in package.json"
-            exit 1
+          if [ -z "$ADD_PLATFORM" ]; then
+            if gh api "repos/${GH_REPO}/git/ref/tags/v${version}" --silent 2>/dev/null; then
+              echo "::error::tag v${version} already exists; bump the version in package.json"
+              exit 1
+            fi
+            ref="$GITHUB_SHA"
+          else
+            if ! gh release view "v${version}" >/dev/null 2>&1; then
+              echo "::error::release v${version} is not published yet; add_platform only adds to an existing release"
+              exit 1
+            fi
+            ref="v${version}"
           fi
+          # macos-15 arm64 hosts were too scarce to pick the job up (cancelled after queueing); macos-26 is the main pool.
+          all='[
+            {"name":"windows-x64","runner":"windows-2022","platform":"windows","arch":"x64","builder":"--win --x64"},
+            {"name":"macos-arm64","runner":"macos-26","platform":"mac","arch":"arm64","builder":"--mac --arm64"},
+            {"name":"macos-x64","runner":"macos-15-intel","platform":"mac","arch":"x64","builder":"--mac --x64"}
+          ]'
+          matrix=$(echo "$all" | jq -c --arg p "$ADD_PLATFORM" 'map(select($p == "" or .name == $p))')
+          if [ "$matrix" = "[]" ]; then echo "::error::unknown add_platform $ADD_PLATFORM"; exit 1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   package:
     name: Package ${{ matrix.name }}
@@ -51,29 +79,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: windows-x64
-            runner: windows-2022
-            platform: windows
-            arch: x64
-            builder: --win --x64
-          - name: macos-arm64
-            # macos-15 arm64 hosts were too scarce to pick the job up (cancelled after queueing); macos-26 is the main pool.
-            runner: macos-26
-            platform: mac
-            arch: arm64
-            builder: --mac --arm64
-          - name: macos-x64
-            runner: macos-15-intel
-            platform: mac
-            arch: x64
-            builder: --mac --x64
+        include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     steps:
       - name: Check out source
         uses: actions/checkout@v7
         with:
+          ref: ${{ needs.prepare.outputs.ref }}
           fetch-depth: 1
           persist-credentials: false
 
@@ -177,6 +190,7 @@ jobs:
 
       # The tag is created here, on the commit that was built, only after every platform packaged.
       - name: Create release
+        if: inputs.add_platform == ''
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -185,3 +199,10 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "智枢工作台 ${VERSION}" \
             --notes-file "build/zhishu-release-notes/${VERSION}.md"
+
+      - name: Add to existing release
+        if: inputs.add_platform != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "v${VERSION}" installers/* --clobber
