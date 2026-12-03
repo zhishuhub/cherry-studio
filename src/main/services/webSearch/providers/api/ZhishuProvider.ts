@@ -36,10 +36,22 @@ export class ZhishuProvider extends BaseWebSearchProvider {
       headers: { Authorization: `Bearer ${key.apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: key.model,
-        input:
-          `Search the web for: ${query}\n` +
-          'Report the facts you find that bear on it, citing the source of each, in the language of the search. ' +
-          'Stay within what the sources say.',
+        // A list of items, not a bare string: Codex-backed channels on the site reject string input with HTTP 400.
+        input: [
+          {
+            type: 'message',
+            role: 'user',
+            content: [
+              {
+                type: 'input_text',
+                text:
+                  `Search the web for: ${query}\n` +
+                  'Report the facts you find that bear on it, citing the source of each, in the language of the ' +
+                  'search. Stay within what the sources say.'
+              }
+            ]
+          }
+        ],
         tools: [{ type: 'web_search' }],
         reasoning: { effort: 'low' },
         max_output_tokens: MAX_OUTPUT_TOKENS,

@@ -121,6 +121,7 @@ jobs:
           src/renderer/pages/settings/ZhishuSettings/__tests__/zhishuDefaults.test.ts
           src/renderer/components/chat/messages/utils/__tests__/messageGroupDiscussion.test.ts
           src/main/data/db/seeding/seeders/__tests__/zhishuSidebarShortcutSeeder.test.ts
+          src/main/services/webSearch/providers/__tests__/ZhishuProvider.test.ts
 
       - name: Type check and build JS bundle
         run: pnpm run build
