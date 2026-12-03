@@ -90,3 +90,11 @@ export function planDefaultModelUpdates(
 export function needsPaintingDefault(current: string | null): boolean {
   return !current?.startsWith(`${ZHISHU_PROVIDER_ID}::`)
 }
+
+/**
+ * Whether an assistant cannot chat here as it is: it has no model, or one of a provider this build hides (such as the
+ * upstream free model the seeded assistant ships on), so its chats would only ask the user to pick a model.
+ */
+export function needsSiteModel(modelId: string | null): boolean {
+  return !modelId?.startsWith(`${ZHISHU_PROVIDER_ID}::`)
+}

@@ -15,6 +15,7 @@ import { toast } from '@renderer/services/toast'
 import { classifyError } from '@renderer/utils/errorClassifier'
 import { serializeToastError } from '@renderer/utils/errorToast'
 import { isProtectedBuiltinAgentRole } from '@shared/ai/builtinAgent'
+import { ASSISTANTS_MAX_LIMIT } from '@shared/data/api/schemas/assistants'
 import { MODELS_BULK_UPDATE_MAX_ITEMS, MODELS_RECONCILE_MAX_ITEMS } from '@shared/data/api/schemas/models'
 import type { UnifiedPreferenceType } from '@shared/data/preference/preferenceTypes'
 import { CHERRYAI_DEFAULT_UNIQUE_MODEL_ID } from '@shared/data/presets/cherryai'
@@ -27,6 +28,7 @@ import {
   defaultCapabilities,
   findRetiredModels,
   needsPaintingDefault,
+  needsSiteModel,
   pickDefaultModel,
   planDefaultModelUpdates
 } from './zhishuDefaults'
@@ -152,13 +154,30 @@ export function showZhishuSyncFailure(error: unknown, retry: () => void): void {
   })
 }
 
-/** Points the seeded assistant and built-in agents, which ship on the upstream free model, at `modelId`. */
+/**
+ * Points every assistant that cannot chat here (see `needsSiteModel`) at `modelId`, not just a lone seeded one: users
+ * who added assistants before the site listed any model kept the default one on the hidden upstream free model.
+ */
+async function moveStrandedAssistantsTo(modelId: UniqueModelId): Promise<void> {
+  let page = 1
+  let fetched = 0
+  let total = 0
+  do {
+    const response = await dataApiService.get('/assistants', { query: { limit: ASSISTANTS_MAX_LIMIT, page } })
+    const stranded = response.items.filter((assistant) => needsSiteModel(assistant.modelId))
+    await Promise.all(
+      stranded.map((assistant) => dataApiService.patch(`/assistants/${assistant.id}`, { body: { modelId } }))
+    )
+    if (response.items.length === 0) break
+    fetched += response.items.length
+    total = response.total
+    page += 1
+  } while (fetched < total)
+}
+
+/** Points assistants that cannot chat here, and built-in agents shipped on the upstream free model, at `modelId`. */
 async function moveSeededResourcesTo(modelId: UniqueModelId): Promise<void> {
-  const { items, total } = await dataApiService.get('/assistants', { query: { limit: 2 } })
-  const assistant = total === 1 ? items[0] : undefined
-  if (assistant && (assistant.modelId === null || assistant.modelId === CHERRYAI_DEFAULT_UNIQUE_MODEL_ID)) {
-    await dataApiService.patch(`/assistants/${assistant.id}`, { body: { modelId } })
-  }
+  await moveStrandedAssistantsTo(modelId)
 
   const limit = 500
   let page = 1

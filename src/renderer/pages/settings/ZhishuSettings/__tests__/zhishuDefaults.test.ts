@@ -6,6 +6,7 @@ import {
   defaultCapabilities,
   findRetiredModels,
   needsPaintingDefault,
+  needsSiteModel,
   pickDefaultModel,
   planDefaultModelUpdates
 } from '../zhishuDefaults'
@@ -126,5 +127,14 @@ describe('needsPaintingDefault', () => {
     expect(needsPaintingDefault(null)).toBe(true)
     expect(needsPaintingDefault('cherryai::qwen-image')).toBe(true)
     expect(needsPaintingDefault('zhishu::gpt-image-2')).toBe(false)
+  })
+})
+
+describe('needsSiteModel', () => {
+  it('moves an assistant with no model or one of a hidden provider, and keeps one on a model of this account', () => {
+    expect(needsSiteModel(null)).toBe(true)
+    expect(needsSiteModel('cherryai::qwen')).toBe(true)
+    expect(needsSiteModel('ollama::llama3')).toBe(true)
+    expect(needsSiteModel('zhishu::gpt-5.5')).toBe(false)
   })
 })
