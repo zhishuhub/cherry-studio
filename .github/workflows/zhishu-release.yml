@@ -4,6 +4,9 @@ name: Zhishu Workbench release
 # build/zhishu-release-notes/{版本}.md。三个平台（Windows x64、macOS Apple 芯片、Intel）都打包通过后才建 v{版本} 标签
 # 并发正式 Release；失败了修好再触发，版本号不用变。不签名、不公证、不发到更新服务器；上游的发布工作流依赖它们自己的密钥，不用。
 # 填 add_platform 时只补打这一个平台（按已发布的 v{版本} 标签的代码），打好追加到那个 Release，不建新标签。
+# 勾上 lingshu 时每个平台再打一份灵枢工作台（LingshuStudio-*，给灵枢网站的用户）：打完智枢版后用 scripts/zhishu-brand.mjs
+# 把这份临时代码换成灵枢的名字、网站和图标再打一遍，两份放进同一个 Release。网站按文件名分给两个应用，
+# 网站还没部署「按文件名挑安装包」之前不要勾，否则智枢工作台会混进灵枢的安装包。
 on:
   workflow_dispatch:
     inputs:
@@ -11,6 +14,11 @@ on:
         description: "Only rebuild this platform and add it to the already published release (windows-x64 / macos-arm64 / macos-x64); empty = normal release"
         required: false
         default: ""
+      lingshu:
+        description: "Also build Lingshu Workbench (LingshuStudio-*) installers into the same release"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -81,7 +89,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 150
+    timeout-minutes: 240
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -122,6 +130,7 @@ jobs:
           src/renderer/components/chat/messages/utils/__tests__/messageGroupDiscussion.test.ts
           src/main/data/db/seeding/seeders/__tests__/zhishuSidebarShortcutSeeder.test.ts
           src/main/services/webSearch/providers/__tests__/ZhishuProvider.test.ts
+          scripts/__tests__/zhishu-brand.test.ts
 
       - name: Type check and build JS bundle
         run: pnpm run build
@@ -160,6 +169,41 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "installer exited with $($process.ExitCode)" }
           if (-not (Test-Path (Join-Path $installDir 'ZhishuStudio.exe'))) { throw 'ZhishuStudio.exe missing after install' }
 
+      # 灵枢工作台：这份临时代码换成灵枢的名字、网站和图标（图标从灵枢网站的 logo 画），再打一遍。
+      # 类型检查和原生模块上面已经跑过、换牌子不影响，这里只重打 JS 和安装包。
+      - name: Switch to Lingshu brand
+        if: inputs.lingshu
+        run: node scripts/zhishu-brand.mjs lingshu
+
+      - name: Build Lingshu JS bundle
+        if: inputs.lingshu
+        run: pnpm exec dotenv -v CHERRY_EDITION=global -- electron-vite build && pnpm run build:utility-process
+        env:
+          CHERRY_RELEASE_JS_ONLY: "true"
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Build Lingshu installer
+        if: inputs.lingshu
+        shell: bash
+        run: pnpm exec electron-builder ${{ matrix.builder }} --publish never --config electron-builder.zhishu.config.cjs
+        env:
+          CHERRY_BINARY_CACHE: ${{ steps.tools.outputs.root }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+          ELECTRON_BUILDER_7Z_FILTER: BCJ
+          GH_TOKEN: ${{ github.token }}
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Verify Lingshu Windows installer installs
+        if: inputs.lingshu && matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem -Path dist -Filter 'LingshuStudio-*-win-x64.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'installer LingshuStudio-*-win-x64.exe not found in dist/' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'lingshu-install-check'
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$installDir" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "installer exited with $($process.ExitCode)" }
+          if (-not (Test-Path (Join-Path $installDir 'LingshuStudio.exe'))) { throw 'LingshuStudio.exe missing after install' }
+
       - name: Upload installer
         uses: actions/upload-artifact@v7
         with:
@@ -167,6 +211,8 @@ jobs:
           path: |
             dist/ZhishuStudio-*-win-x64.exe
             dist/ZhishuStudio-*-mac-*.dmg
+            dist/LingshuStudio-*-win-x64.exe
+            dist/LingshuStudio-*-mac-*.dmg
           if-no-files-found: error
 
   release:
