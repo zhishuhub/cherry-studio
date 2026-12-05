@@ -5,8 +5,8 @@ name: Zhishu Workbench release
 # 并发正式 Release；失败了修好再触发，版本号不用变。不签名、不公证、不发到更新服务器；上游的发布工作流依赖它们自己的密钥，不用。
 # 填 add_platform 时只补打这一个平台（按已发布的 v{版本} 标签的代码），打好追加到那个 Release，不建新标签。
 # 勾上 lingshu 时每个平台再打一份灵枢工作台（LingshuStudio-*，给灵枢网站的用户）：打完智枢版后用 scripts/zhishu-brand.mjs
-# 把这份临时代码换成灵枢的名字、网站和图标再打一遍，两份放进同一个 Release。网站按文件名分给两个应用，
-# 网站还没部署「按文件名挑安装包」之前不要勾，否则智枢工作台会混进灵枢的安装包。
+# 把这份临时代码换成灵枢的名字、网站和图标再打一遍，两份放进同一个 Release。网站按文件名分给两个应用。
+# 两个网站都已部署「按文件名挑安装包」，默认勾上，每次发版都带灵枢版。
 on:
   workflow_dispatch:
     inputs:
@@ -18,7 +18,7 @@ on:
         description: "Also build Lingshu Workbench (LingshuStudio-*) installers into the same release"
         type: boolean
         required: false
-        default: false
+        default: true
 
 permissions:
   contents: write
