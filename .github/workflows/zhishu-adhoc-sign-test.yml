@@ -1,0 +1,111 @@
+name: Zhishu macOS ad-hoc signing check
+
+# 一次性验证（只在 zhishu-adhoc-sign-test 分支上跑，不发 Release）：
+# 现在发出去的 Mac 包签名是不是坏的；改成临时签名后签名是否有效、程序能不能正常启动。
+on:
+  push:
+    branches: [zhishu-adhoc-sign-test]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - name: Signature of the released 2.2.5-zs.8 dmg (before)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download v2.2.5-zs.8 --pattern 'ZhishuStudio-*-mac-arm64.dmg' --dir "$RUNNER_TEMP/old"
+          mount=$(hdiutil attach -nobrowse -readonly "$RUNNER_TEMP"/old/*.dmg | tail -1 | awk -F'\t' '{print $NF}')
+          codesign -dv "$mount/ZhishuStudio.app" 2>&1 || true
+          if codesign --verify --deep --strict --verbose=2 "$mount/ZhishuStudio.app"; then
+            echo "BEFORE: signature valid"
+          else
+            echo "BEFORE: signature INVALID"
+          fi
+          hdiutil detach "$mount"
+
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: ".node-version"
+
+      - name: macOS build dependencies
+        run: brew install python-setuptools
+
+      - name: Select Xcode 26
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          if [ -z "$xcode" ]; then ls -d /Applications/Xcode*.app; exit 1; fi
+          sudo xcode-select -s "$xcode"
+          xcrun swift --version
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check and build JS bundle
+        run: pnpm run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Locate bundled tool asset cache
+        id: tools
+        shell: bash
+        run: node scripts/release/prepare-tools.js cache-info mac arm64 >> "$GITHUB_OUTPUT"
+
+      - name: Prepare bundled tools
+        run: node scripts/release/prepare-tools.js prepare mac arm64
+        env:
+          CHERRY_BINARY_CACHE: ${{ steps.tools.outputs.root }}
+
+      - name: Build installer
+        shell: bash
+        run: pnpm exec electron-builder --mac --arm64 --publish never --config electron-builder.zhishu.config.cjs
+        env:
+          CHERRY_BINARY_CACHE: ${{ steps.tools.outputs.root }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+          ELECTRON_BUILDER_7Z_FILTER: BCJ
+          GH_TOKEN: ${{ github.token }}
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      # Same check as the release workflow
+      - name: Verify macOS signature
+        run: |
+          app=$(ls -d dist/mac*/ZhishuStudio.app | head -1)
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | tee /dev/stderr | grep -q '^Signature=adhoc'
+
+      # The app inside the dmg as a user gets it, marked as downloaded: signature still valid, and it starts and keeps running
+      - name: Launch the app from the dmg
+        run: |
+          dmg=$(ls dist/ZhishuStudio-*-mac-arm64.dmg | head -1)
+          mount=$(hdiutil attach -nobrowse -readonly "$dmg" | tail -1 | awk -F'\t' '{print $NF}')
+          ditto "$mount/ZhishuStudio.app" "$RUNNER_TEMP/apps/ZhishuStudio.app"
+          hdiutil detach "$mount"
+          app="$RUNNER_TEMP/apps/ZhishuStudio.app"
+          xattr -w com.apple.quarantine "0081;$(printf '%x' $(date +%s));Safari;" "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --type execute -vv "$app" 2>&1 || true
+          "$app/Contents/MacOS/ZhishuStudio" > "$RUNNER_TEMP/app.log" 2>&1 &
+          pid=$!
+          sleep 30
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "AFTER: app still running after 30s"
+            kill "$pid"
+          else
+            echo "AFTER: app exited early"; cat "$RUNNER_TEMP/app.log"; exit 1
+          fi
+          head -40 "$RUNNER_TEMP/app.log"
