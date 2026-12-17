@@ -11,7 +11,15 @@ permissions:
 
 jobs:
   check:
-    runs-on: macos-26
+    name: check ${{ matrix.runner }} ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-26, arch: arm64 }
+          - { runner: macos-15, arch: arm64 }
+          - { runner: macos-15-intel, arch: x64 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     steps:
       - name: Signature of the released 2.2.5-zs.8 dmg (before)
@@ -19,7 +27,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release download v2.2.5-zs.8 --pattern 'ZhishuStudio-*-mac-arm64.dmg' --dir "$RUNNER_TEMP/old"
+          gh release download v2.2.5-zs.8 --pattern "ZhishuStudio-*-mac-${{ matrix.arch }}.dmg" --dir "$RUNNER_TEMP/old"
           mount=$(hdiutil attach -nobrowse -readonly "$RUNNER_TEMP"/old/*.dmg | tail -1 | awk -F'\t' '{print $NF}')
           codesign -dv "$mount/ZhishuStudio.app" 2>&1 || true
           if codesign --verify --deep --strict --verbose=2 "$mount/ZhishuStudio.app"; then
@@ -64,16 +72,16 @@ jobs:
       - name: Locate bundled tool asset cache
         id: tools
         shell: bash
-        run: node scripts/release/prepare-tools.js cache-info mac arm64 >> "$GITHUB_OUTPUT"
+        run: node scripts/release/prepare-tools.js cache-info mac ${{ matrix.arch }} >> "$GITHUB_OUTPUT"
 
       - name: Prepare bundled tools
-        run: node scripts/release/prepare-tools.js prepare mac arm64
+        run: node scripts/release/prepare-tools.js prepare mac ${{ matrix.arch }}
         env:
           CHERRY_BINARY_CACHE: ${{ steps.tools.outputs.root }}
 
       - name: Build installer
         shell: bash
-        run: pnpm exec electron-builder --mac --arm64 --publish never --config electron-builder.zhishu.config.cjs
+        run: pnpm exec electron-builder --mac --${{ matrix.arch }} --publish never --config electron-builder.zhishu.config.cjs
         env:
           CHERRY_BINARY_CACHE: ${{ steps.tools.outputs.root }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
@@ -91,7 +99,7 @@ jobs:
       # The app inside the dmg as a user gets it, marked as downloaded: signature still valid, and it starts and keeps running
       - name: Launch the app from the dmg
         run: |
-          dmg=$(ls dist/ZhishuStudio-*-mac-arm64.dmg | head -1)
+          dmg=$(ls dist/ZhishuStudio-*-mac-${{ matrix.arch }}.dmg | head -1)
           mount=$(hdiutil attach -nobrowse -readonly "$dmg" | tail -1 | awk -F'\t' '{print $NF}')
           ditto "$mount/ZhishuStudio.app" "$RUNNER_TEMP/apps/ZhishuStudio.app"
           hdiutil detach "$mount"
