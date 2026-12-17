@@ -4,7 +4,7 @@
  * Starts from the upstream electron-builder.yml and overrides its identity so it installs and stores
  * data next to, never on top of, an installed Cherry Studio: a different appId, NSIS GUID, program
  * name, userData directory (from the packaged `name` / `productName`) and URL scheme.
- * Builds installers only (NSIS exe, dmg), unsigned. Nothing is uploaded to an update feed: on Windows the app
+ * Builds installers only (NSIS exe, dmg): Windows unsigned, macOS ad-hoc signed, nothing notarized. Nothing is uploaded to an update feed: on Windows the app
  * asks the Zhishu site for the newest installer (see AppUpdaterService), macOS users download from the site.
  *
  * The base file is read and spread here instead of `extends`, because electron-builder merges
@@ -64,9 +64,11 @@ module.exports = {
   },
   mac: {
     ...base.mac,
-    // No signing identity: drop the upstream custom signer and let electron-builder skip signing;
-    // users open the app once from Finder's context menu.
-    sign: null,
+    // No Apple certificate, so sign ad-hoc ('-') with the upstream signer. Skipping signing leaves Electron's own
+    // signature broken by packaging, and a downloaded app with a broken signature is reported as "damaged";
+    // an ad-hoc signed one only asks the user to allow it once in System Settings → Privacy & Security.
+    // The entitlements keep disable-library-validation, which ad-hoc signing with the hardened runtime needs.
+    identity: '-',
     notarize: false,
     artifactName: '${productName}-${version}-mac-${arch}.${ext}',
     target: [{ target: 'dmg' }],
