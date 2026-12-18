@@ -239,9 +239,9 @@ export class ZhishuAccountService {
   }
 
   /** The login code the user copied on the website, so the login page can sign in when the app is opened. */
-  readLoginCode(): string {
+  async readLoginCode(): Promise<string> {
     if (this.getStatus().loggedIn) return ''
-    return findZhishuLoginCode(clipboard.readText()) ?? ''
+    return findZhishuLoginCode(await clipboard.readText()) ?? ''
   }
 
   /** Asks the site for the account's key and stores the account. */
