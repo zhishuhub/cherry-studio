@@ -140,6 +140,7 @@ export function createComposerInputAdapter(editor: Editor): QuickPanelInputAdapt
       deleteComposerTextRange(editor, range)
     },
     focus: () => {
+      if (editor.isDestroyed) return
       editor.commands.focus()
     }
   }
