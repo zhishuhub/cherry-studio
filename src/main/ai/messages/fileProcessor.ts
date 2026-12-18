@@ -22,17 +22,26 @@ import mime from 'mime'
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { read as fsRead } from '@main/utils/file'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { FileUIPart } from '@shared/data/types/message'
 import { readCherryMeta } from '@shared/data/types/uiParts'
 import { AbsoluteFilePathSchema } from '@shared/types/file'
+
+import { shrinkImageForZhishu } from './zhishuImageShrink'
 
 const logger = loggerService.withContext('ai:fileProcessor')
 // Ark documents edges >14 px; 15 also satisfies an inclusive 14 px floor.
 // This is an attachment compatibility target, not a universal provider minimum.
 const MIN_ATTACHMENT_IMAGE_EDGE = 15
 const MAX_IMAGE_VALIDATIONS = 512
-/** Decisions by data URL digest: `null` rejects, `url` replaces the image with its padded form. */
-const imageValidations = new Map<string, { url?: string } | null>()
+/**
+ * Decisions by data URL digest: `null` rejects, `url` replaces the image with its padded form (in the Zhishu build
+ * also its shrunk form, which can change `mediaType`).
+ */
+const imageValidations = new Map<string, { url?: string; mediaType?: string } | null>()
+/** Characters of the replacement data URLs held in `imageValidations` (padded or shrunk images). */
+const MAX_CACHED_REPLACEMENT_CHARS = 64 * 1024 * 1024
+let cachedReplacementChars = 0
 const MAX_ATTACHMENT_IMAGE_PIXELS = 100_000_000
 
 // `type/subtype`, per RFC 6838; `*` in the subtype allows the `image/*`
@@ -119,11 +128,26 @@ export async function materializeNativeFilePart(part: FileUIPart): Promise<FileU
   if (known !== undefined) {
     imageValidations.delete(key)
     imageValidations.set(key, known)
-    return known && (known.url ? { ...normalized, url: known.url } : normalized)
+    const url = known?.url
+    if (!url) return known && normalized
+    return { ...normalized, url, mediaType: known?.mediaType ?? normalized.mediaType }
   }
   const validated = await validateImage(normalized)
-  imageValidations.set(key, validated && (validated === normalized ? {} : { url: validated.url }))
-  if (imageValidations.size > MAX_IMAGE_VALIDATIONS) imageValidations.delete(imageValidations.keys().next().value!)
+  const decision = validated && (validated === normalized ? {} : { url: validated.url, mediaType: validated.mediaType })
+  // Two sends of the same image can validate it at once; count only the entry that stays.
+  cachedReplacementChars -= imageValidations.get(key)?.url?.length ?? 0
+  imageValidations.set(key, decision)
+  cachedReplacementChars += decision?.url?.length ?? 0
+  // Shrunk images keep their whole data URL here: bound the cache by size too, not only by count.
+  while (imageValidations.size > MAX_IMAGE_VALIDATIONS || cachedReplacementChars > MAX_CACHED_REPLACEMENT_CHARS) {
+    const oldest = imageValidations.keys().next()
+    if (oldest.done) {
+      cachedReplacementChars = 0
+      break
+    }
+    cachedReplacementChars -= imageValidations.get(oldest.value)?.url?.length ?? 0
+    imageValidations.delete(oldest.value)
+  }
   return validated
 }
 
@@ -143,9 +167,24 @@ async function validateImage(normalized: FileUIPart): Promise<FileUIPart | null>
     // Metadata/magic alone accepts truncated pixel data. Strict decode also
     // rejects malformed-but-displayable files; persisted attachments stay intact.
     await sharp(bytes, { failOn: 'error', limitInputPixels: MAX_ATTACHMENT_IMAGE_PIXELS }).stats()
+    // Zhishu build: an oversized image goes to the model scaled down; the padding below then works on that copy
+    // (a very long, thin screenshot can come out of the shrink thinner than the minimum edge).
+    let source: Buffer = bytes
+    let target: FileUIPart = normalized
+    if (isZhishuManaged()) {
+      const shrunk = await shrinkImageForZhishu(bytes, MAX_ATTACHMENT_IMAGE_PIXELS)
+      if (shrunk) {
+        source = shrunk.data
+        target = {
+          ...normalized,
+          mediaType: shrunk.mediaType,
+          url: `data:${shrunk.mediaType};base64,${shrunk.data.toString('base64')}`
+        }
+      }
+    }
     try {
-      const animated = /^image\/(?:gif|webp)$/i.test(normalized.mediaType)
-      const metadata = await sharp(bytes, {
+      const animated = /^image\/(?:gif|webp)$/i.test(target.mediaType)
+      const metadata = await sharp(source, {
         failOn: 'error',
         limitInputPixels: MAX_ATTACHMENT_IMAGE_PIXELS,
         animated
@@ -155,13 +194,13 @@ async function validateImage(normalized: FileUIPart): Promise<FileUIPart | null>
       if (!width || !height) throw new Error('Image dimensions are unavailable')
       const padW = Math.max(width, MIN_ATTACHMENT_IMAGE_EDGE)
       const padH = Math.max(height, MIN_ATTACHMENT_IMAGE_EDGE)
-      if (padW === width && padH === height) return normalized
+      if (padW === width && padH === height) return target
       if (padW * padH * (metadata.pages ?? 1) > MAX_ATTACHMENT_IMAGE_PIXELS) {
         throw new Error('Padded image exceeds the pixel budget')
       }
       const horizontal = padW - width
       const vertical = padH - height
-      const padded = await sharp(bytes, {
+      const padded = await sharp(source, {
         failOn: 'error',
         limitInputPixels: MAX_ATTACHMENT_IMAGE_PIXELS,
         animated: true
@@ -175,13 +214,13 @@ async function validateImage(normalized: FileUIPart): Promise<FileUIPart | null>
           background: { r: 255, g: 255, b: 255, alpha: 1 }
         })
         .toBuffer()
-      return { ...normalized, url: `data:${normalized.mediaType};base64,${padded.toString('base64')}` }
+      return { ...target, url: `data:${target.mediaType};base64,${padded.toString('base64')}` }
     } catch (error) {
       logger.warn('Failed to pad image attachment', {
         filename: normalized.filename,
         reason: error instanceof Error ? error.message : String(error)
       })
-      return normalized
+      return target
     }
   } catch {
     logger.warn('Unreadable image attachment; using the existing file failure note', {
