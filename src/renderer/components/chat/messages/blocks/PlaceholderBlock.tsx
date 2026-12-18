@@ -2,6 +2,8 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { BeatLoader } from 'react-spinners'
 
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+
 interface PlaceholderBlockProps {
   isProcessing: boolean
   createdAt: string
@@ -71,16 +73,38 @@ export function formatPlaceholderElapsed(elapsedMs: number, t: Translate): strin
   return t('message.tools.placeholder.elapsed.seconds', { seconds })
 }
 
-const PlaceholderBlock: React.FC<PlaceholderBlockProps> = ({ isProcessing, status = 'preparing' }) => {
+// Some models on the Zhishu site take 15–70 s before the first word; past this point the placeholder says the
+// model is still working and counts the wait, so a slow start does not look like a hang.
+const ZHISHU_SLOW_START_MS = 10_000
+
+const PlaceholderBlock: React.FC<PlaceholderBlockProps> = ({ isProcessing, createdAt, status = 'preparing' }) => {
   const { t } = useTranslation()
+  // Only while nothing has arrived yet; once the reply starts the usual stage labels take over.
+  const countsWait = isZhishuManaged() && isProcessing && status === 'preparing'
+  // Counted from when this wait began, not the message's createdAt: a failed reply retried in place keeps its row
+  // and its original timestamp, and the count would start minutes in.
+  const [waitStartedAt, setWaitStartedAt] = React.useState<string | null>(null)
+  React.useEffect(() => {
+    setWaitStartedAt(countsWait ? new Date().toISOString() : null)
+  }, [countsWait])
+  const waitedMs = usePlaceholderElapsedMs(waitStartedAt !== null, waitStartedAt ?? createdAt, 1000)
+  // The counter catches up one tick after a new wait starts; until then it may still hold the previous wait's count.
+  const slowStart =
+    countsWait &&
+    waitStartedAt !== null &&
+    waitedMs >= ZHISHU_SLOW_START_MS &&
+    Date.now() - Date.parse(waitStartedAt) >= ZHISHU_SLOW_START_MS
 
   if (isProcessing) {
+    const label = slowStart
+      ? t('zhishu.message.slow_start', { elapsed: formatPlaceholderElapsed(waitedMs, t) })
+      : t(PLACEHOLDER_LABEL_KEYS[status])
     return (
       <div
         role="status"
         className="flex min-h-7 flex-row items-center gap-1.5 py-0.5 text-[13px] leading-5 text-foreground-tertiary select-none"
         data-testid="message-status-placeholder">
-        <span data-testid="message-status-text">{t(PLACEHOLDER_LABEL_KEYS[status])}</span>
+        <span data-testid="message-status-text">{label}</span>
         <BeatLoader
           aria-hidden="true"
           className="motion-reduce:[&>span]:animate-none!"
