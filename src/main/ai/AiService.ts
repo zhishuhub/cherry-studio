@@ -1312,6 +1312,15 @@ export class AiService extends BaseService {
     const registration = WIRE_REGISTRY[wireProviderId] ?? DEFAULT_DIFFUSION_REGISTRATION
     // OpenAI-compatible models read providerOptions[actualProviderId], not the adapter id.
     const deliveryKey = sdkConfig.providerId === 'openai-compatible' ? sdkConfig.providerOptionsKey : wireProviderId
+    // Zhishu build: the site turns banana (Gemini image) requests on its OpenAI-style image endpoint into Gemini image
+    // calls and reads the aspect ratio from the body; the AI SDK's OpenAI-compatible image model drops `aspectRatio`.
+    if (isZhishuManaged() && provider.id === ZHISHU_PROVIDER_ID) {
+      if (typeof structured.aspectRatio === 'string') vendorBag.aspectRatio = structured.aspectRatio
+      // Banana always answers in base64. Saying so up front keeps the patched OpenAI-compatible image model from
+      // re-sending a refused run without `response_format` (every refusal would otherwise generate twice upstream).
+      // gpt-image models reject the field, so it is set for banana only.
+      if (/banana|^gemini-.*-image/i.test(model.apiModelId ?? model.id)) vendorBag.response_format = 'b64_json'
+    }
     const imageProviderOptions = buildVendorProviderOptions(deliveryKey, params, registration, vendorBag)
 
     // `structured.aspectRatio` is already normalized to `X:Y` by the aspectRatio

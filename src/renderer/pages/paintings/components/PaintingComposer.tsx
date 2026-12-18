@@ -1,5 +1,5 @@
 import { BookOpen, Settings2 } from 'lucide-react'
-import { type FC, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type FC, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button, Popover, PopoverContent, PopoverTrigger, Tooltip } from '@cherrystudio/ui'
@@ -38,7 +38,7 @@ import { imageExts } from '@shared/utils/file'
 import { isEditImageModel } from '@shared/utils/model'
 
 import { type BaseConfigItem, isOptionsConfigItem } from '../form/baseConfigItem'
-import { controlValue, finiteParamNumberOr, optionalFiniteNumber } from '../form/fieldValue'
+import { controlValue, finiteNumberOr, finiteParamNumberOr, optionalFiniteNumber } from '../form/fieldValue'
 import { imageGenerationToFields } from '../form/imageGenerationToFields'
 import { SIZE_PREVIEW_KEYS, sizeOptionLabel } from '../form/paintingSize'
 import { resolveOptions, resolveOptionValue } from '../form/resolveOptions'
@@ -53,6 +53,9 @@ import { PaintingImageAddButton, PaintingImageGallery } from './PaintingImageGal
 import PaintingModelSelector from './PaintingModelSelector'
 import { PaintingPromptPresetsDialog } from './PaintingPromptPresetsDialog'
 import PaintingSettings from './PaintingSettings'
+
+// Zhishu build only: what the next run takes from the image vouchers, loaded on demand.
+const ZhishuImageCreditHint = lazy(() => import('./ZhishuImageCreditHint'))
 
 const PAINTING_MANAGED_TOKEN_KINDS: readonly ComposerDraftToken['kind'][] = ['file']
 // Edit-image models render their inputs via the top reference-image tray, not file
@@ -397,6 +400,15 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
                     </span>
                   </Button>
                 </Tooltip>
+                {isZhishuPainting(painting.providerId) && !iconOnly && (
+                  <Suspense fallback={null}>
+                    <ZhishuImageCreditHint
+                      model={painting.model}
+                      images={finiteNumberOr(painting.params?.numImages, 1)}
+                      generating={generating}
+                    />
+                  </Suspense>
+                )}
               </>
             )}
           />
