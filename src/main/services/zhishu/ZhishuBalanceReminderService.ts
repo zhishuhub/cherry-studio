@@ -3,6 +3,10 @@ import { loggerService } from '@logger'
 import { BaseService, Conditional, DependsOn, Injectable, Phase, ServicePhase, when } from '@main/core/lifecycle'
 import { t } from '@main/i18n'
 import { isZhishuManaged } from '@shared/data/presets/zhishu'
+import {
+  ZHISHU_LOW_BALANCE_NOTIFICATION_KIND,
+  ZHISHU_LOW_BALANCE_TEAM_NOTIFICATION_KIND
+} from '@shared/data/presets/zhishuTopUp'
 
 import { zhishuAccountService } from './ZhishuAccountService'
 
@@ -33,17 +37,22 @@ export class ZhishuBalanceReminderService extends BaseService {
       if (!balance.low) return
       const now = new Date()
       const day = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`
-      const message = t('notification.zhishu.low_balance_message', { balance: balance.display })
-      const wallet = `${status.site}/wallet`
-      // One record per day: a second publish with the same key is ignored.
+      // Team members can't top up; the main account's owner does.
+      const message = t(
+        balance.teamMember ? 'notification.zhishu.low_balance_team_message' : 'notification.zhishu.low_balance_message',
+        { balance: balance.display }
+      )
+      // One record per day: a second publish with the same key is ignored. The notification center offers
+      // the in-app top-up for the normal kind (see NotificationCenter), so the record carries no website link;
+      // a team member's kind gets no top-up button.
       await application.get('NotificationService').publish({
         eventKey: `zhishu:low-balance:${day}`,
         category: 'usage',
-        kind: 'zhishu-low-balance',
+        kind: balance.teamMember ? ZHISHU_LOW_BALANCE_TEAM_NOTIFICATION_KIND : ZHISHU_LOW_BALANCE_NOTIFICATION_KIND,
         createdAt: now.getTime(),
         title: t('notification.zhishu.low_balance_title'),
         message,
-        target: { kind: 'announcement', content: message, ...(wallet.startsWith('https://') ? { url: wallet } : {}) }
+        target: { kind: 'announcement', content: message }
       })
     } catch (error) {
       logger.warn('Checking the Zhishu balance failed', error as Error)

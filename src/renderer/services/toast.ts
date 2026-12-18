@@ -14,7 +14,7 @@ import type { Provider } from '@shared/data/types/provider'
 
 import { openSettingsTab } from './mainWindowNavigation'
 import { openExternalWebsite } from './website'
-import { openZhishuWalletPage } from './zhishuAppPage'
+import { isZhishuTeamMember, openZhishuRecharge } from './zhishuAppPage'
 
 /**
  * services/toast — the notification track: non-blocking, auto-dismissing, no return
@@ -61,11 +61,19 @@ function errorFromException(error: unknown, context: ErrorToastContext = {}): st
     ? () => openSettingsTab(`/settings/provider?id=${encodeURIComponent(provider.id)}`)
     : undefined
   const billing = provider?.websites?.billing
-  // The Zhishu account is topped up on the site's wallet page; its preset carries no billing link.
-  const zhishuBilling = isZhishuManaged() && provider?.id === ZHISHU_PROVIDER_ID && !context.actions?.billing
+  // The Zhishu account is topped up in the app (scan a QR code); its preset carries no billing link.
+  // A team member can't top up (the main account does), so the error then offers no action.
+  const zhishuAccount = isZhishuManaged() && provider?.id === ZHISHU_PROVIDER_ID && !context.actions?.billing
+  const zhishuBilling = zhishuAccount && !isZhishuTeamMember()
   const actions = {
     configure,
-    billing: zhishuBilling ? openZhishuWalletPage : billing ? () => openExternalWebsite(billing) : configure,
+    billing: zhishuAccount
+      ? zhishuBilling
+        ? openZhishuRecharge
+        : undefined
+      : billing
+        ? () => openExternalWebsite(billing)
+        : configure,
     mcp: context.mcpServer
       ? () => openSettingsTab(`/settings/mcp/settings/${encodeURIComponent(context.mcpServer!.id)}`)
       : undefined,

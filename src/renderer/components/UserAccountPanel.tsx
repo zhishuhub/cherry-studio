@@ -33,10 +33,13 @@ import { NotificationCenterButton } from './NotificationCenter'
 export function UserAccountPanel({
   onRequestClose,
   onNotificationsOpen,
+  accountSummary,
   children
 }: {
   onRequestClose?: () => void
   onNotificationsOpen?: () => void
+  /** A row shown first under the account (the Zhishu build puts the balance and top-up there). */
+  accountSummary?: ReactNode
   children?: ReactNode
 }) {
   const [userName] = usePreference('app.user.name')
@@ -230,6 +233,7 @@ export function UserAccountPanel({
         </Button>
       </ColFlex>
       <ColFlex className="border-border-subtle gap-0.5 border-t py-1">
+        {accountSummary}
         {showCloud && activePaidPlan ? (
           <HoverCard openDelay={150} closeDelay={120}>
             <HoverCardTrigger asChild>{subscriptionRow}</HoverCardTrigger>

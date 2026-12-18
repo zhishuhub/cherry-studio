@@ -33,6 +33,7 @@ import {
 import { clearSavedBounds, injectSavedBounds, peekSavedState, persistNow } from '@main/core/window/windowBoundsTracker'
 import { getWindowTypeMetadata, mergeWindowOptions, WINDOW_TYPE_REGISTRY } from '@main/core/window/windowRegistry'
 import type { WindowBoundsState } from '@shared/data/cache/cacheValueTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 const logger = loggerService.withContext('WindowManager')
 
@@ -1429,6 +1430,16 @@ export class WindowManager extends BaseService {
       if (event.isMainFrame) return
       const initiatorId = event.initiator?.frameTreeNodeId
       if (initiatorId !== undefined && initiatorId === window.webContents.mainFrame.frameTreeNodeId) return
+      // Zhishu build: the in-app top-up shows Alipay's checkout page in a frame, and that page moves itself along
+      // Alipay's own pages by script; let it, on Alipay's https hosts only.
+      if (isZhishuManaged()) {
+        try {
+          const { protocol, hostname } = new URL(event.url)
+          if (protocol === 'https:' && (hostname === 'alipay.com' || hostname.endsWith('.alipay.com'))) return
+        } catch {
+          // Not a URL: blocked below like any other.
+        }
+      }
       event.preventDefault()
       logger.warn(`Blocked subframe navigation to: ${event.url}`)
     })

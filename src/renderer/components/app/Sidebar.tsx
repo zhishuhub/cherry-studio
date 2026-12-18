@@ -51,6 +51,8 @@ import {
 } from './sidebarShortcuts'
 
 const FeedbackDialog = lazy(() => import('../feedback/FeedbackDialog'))
+// Zhishu build only: the balance row of the account menu, loaded on demand.
+const ZhishuAccountMenuBalance = lazy(() => import('../ZhishuAccountMenuBalance'))
 
 function applyEntryOrder(entries: ResolvedSidebarEntry[], orderedKeys: readonly string[]): ResolvedSidebarEntry[] {
   const byKey = new Map(entries.map((entry) => [entry.key, entry]))
@@ -194,7 +196,14 @@ export default function Sidebar({
           onRequestClose={() => handleUserMenuOpenChange(false)}
           onNotificationsOpen={() => {
             openingNotificationsRef.current = true
-          }}>
+          }}
+          accountSummary={
+            isZhishuManaged() ? (
+              <Suspense fallback={null}>
+                <ZhishuAccountMenuBalance onRequestClose={() => handleUserMenuOpenChange(false)} />
+              </Suspense>
+            ) : undefined
+          }>
           {/* Zhishu Workbench's help is its app page on the site, not the upstream docs and feedback. */}
           {isZhishuManaged() ? (
             <Button

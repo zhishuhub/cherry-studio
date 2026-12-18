@@ -9,6 +9,9 @@ import { useOptionalTabsContext } from '@renderer/hooks/tab'
 import { useAppUpdateState } from '@renderer/hooks/useAppUpdateState'
 import { ipcApi, useIpcOn } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
+import { openZhishuRecharge } from '@renderer/services/zhishuAppPage'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+import { ZHISHU_LOW_BALANCE_NOTIFICATION_KIND } from '@shared/data/presets/zhishuTopUp'
 import type { NotificationRecord } from '@shared/data/types/notification'
 
 import NotificationAnnouncement from './NotificationAnnouncement'
@@ -57,7 +60,9 @@ function NotificationItem({
   })
   const release = record.target?.kind === 'release' ? record.target : null
   const announcement = record.target?.kind === 'announcement' ? record.target : null
-  const announcementUrl = announcement?.url
+  // Zhishu build: the low-balance notice tops up in the app instead of opening the website.
+  const zhishuRecharge = isZhishuManaged() && record.kind === ZHISHU_LOW_BALANCE_NOTIFICATION_KIND
+  const announcementUrl = zhishuRecharge ? undefined : announcement?.url
   const expandable = !!(release || announcement)
   const Icon = record.target?.kind === 'scheduled-task' ? CalendarClock : notificationCategoryIcons[record.category]
   const task =
@@ -176,12 +181,21 @@ function NotificationItem({
           <Check className="lucide-custom size-4 text-foreground-tertiary" />
         </Button>
       </div>
-      {expanded && (release || announcementUrl) && (
+      {expanded && (release || announcementUrl || zhishuRecharge) && (
         <div className="space-y-3 px-2 pb-4">
           {release && (
             <Suspense fallback={<p className="text-sm text-muted-foreground">{t('common.loading')}</p>}>
               <ReleaseNotes content={release.releaseNotes} />
             </Suspense>
+          )}
+          {zhishuRecharge && (
+            <Button
+              onClick={() => {
+                onNavigate()
+                void openZhishuRecharge()
+              }}>
+              {t('zhishu.account.recharge')}
+            </Button>
           )}
           {announcementUrl && (
             <Button
