@@ -41,9 +41,17 @@ export const ZHISHU_PRESET_PROVIDER_ID = 'new-api' as const
 /** Local, keyless providers that stay usable next to the Zhishu provider. */
 export const ZHISHU_KEPT_PROVIDER_IDS: ReadonlySet<string> = new Set([ZHISHU_PROVIDER_ID, LOCAL_EMBEDDING_PROVIDER_ID])
 
+/**
+ * The main site. Users of other sites sign in with a login code copied on their own site, which the main site
+ * forwards there, so nothing the user can see or click points here before the app knows the user's site.
+ */
 export const ZHISHU_DEFAULT_SITE = 'https://zhishuhub.com' as const
 /** App Square listing of this app on the website: version check and download page. */
 export const ZHISHU_APP_KEY = 'zsgzt262' as const
+/** The app's own page, which belongs to no site: names the app where no site should show (headers, OAuth info). */
+export const ZHISHU_REPO_URL = 'https://github.com/zhishuhub/cherry-studio' as const
+/** Where the installers are published; the link for when the app does not know the user's site yet. */
+export const ZHISHU_RELEASES_URL = `${ZHISHU_REPO_URL}/releases/latest` as const
 
 /** Normalizes what the user typed as their site into an http(s) origin, or null when it is not one. */
 export function normalizeZhishuSite(input: string): string | null {
@@ -57,6 +65,19 @@ export function normalizeZhishuSite(input: string): string | null {
   }
   if ((url.protocol !== 'https:' && url.protocol !== 'http:') || !url.hostname || url.username) return null
   return url.origin
+}
+
+/**
+ * A login code copied on the website's 工作台 page: `WB-`, the one-character mark of the site that issued it,
+ * then a one-time token. Codes always go to the main site, which hands another site's code on to that site,
+ * so the app never needs to know or show which site an account belongs to. Same pattern as the website's.
+ */
+const ZHISHU_LOGIN_CODE = /^WB-[2-9A-Z][A-Za-z0-9_-]{43}$/
+
+/** The login code in what the user copied or pasted (surrounding whitespace ignored), or null when it is not one. */
+export function findZhishuLoginCode(text: string): string | null {
+  const code = text.trim()
+  return ZHISHU_LOGIN_CODE.test(code) ? code : null
 }
 
 type SkillText = { name: string; description: string }

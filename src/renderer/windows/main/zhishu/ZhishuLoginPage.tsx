@@ -1,6 +1,6 @@
-import { KeyRound, LogIn } from 'lucide-react'
+import { ClipboardPaste, KeyRound, LogIn } from 'lucide-react'
 import type { FormEvent } from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button, Input } from '@cherrystudio/ui'
@@ -11,7 +11,7 @@ import { ipcApi } from '@renderer/ipc'
 import { useZhishuAccount } from '@renderer/pages/settings/ZhishuSettings'
 import { openExternalWebsite } from '@renderer/services/website'
 import { isWin } from '@renderer/utils/platform'
-import { normalizeZhishuSite, ZHISHU_DEFAULT_SITE } from '@shared/data/presets/zhishu'
+import { normalizeZhishuSite } from '@shared/data/presets/zhishu'
 import { IpcError } from '@shared/ipc/errors/IpcError'
 import { zhishuErrorCodes } from '@shared/ipc/errors/zhishu'
 import type { ZhishuUpdateInfo } from '@shared/ipc/schemas/zhishu'
@@ -24,6 +24,8 @@ function loginErrorKey(error: unknown): string | null {
   switch (error.code) {
     case zhishuErrorCodes.INVALID_SITE:
       return 'zhishu.error.invalid_site'
+    case zhishuErrorCodes.INVALID_LOGIN_CODE:
+      return 'zhishu.error.invalid_login_code'
     case zhishuErrorCodes.LOGIN_CANCELLED:
       return null
     case zhishuErrorCodes.LOGIN_TIMEOUT:
@@ -41,9 +43,20 @@ function loginErrorKey(error: unknown): string | null {
   }
 }
 
+type LoginMode = 'browser' | 'code' | 'password'
+
+const LOGIN_MODES: { mode: LoginMode; icon: typeof LogIn; label: string }[] = [
+  { mode: 'browser', icon: LogIn, label: 'zhishu.login.browser_mode' },
+  { mode: 'code', icon: ClipboardPaste, label: 'zhishu.login.code_mode' },
+  { mode: 'password', icon: KeyRound, label: 'zhishu.login.password_mode' }
+]
+
 /**
- * The only screen before sign-in. The main way is the browser (every login method of the website
- * works there); the account-and-password form is the fallback for users who stay in the app.
+ * The only screen before sign-in. One app serves several sites, so before the first sign-in on this computer the
+ * app does not know the user's site and offers only the login code: copied on the user's own site (its 工作台 page
+ * or this app's download page), it signs in by itself when the app is opened or brought back, without the user
+ * ever choosing a site, and nothing on this screen points at a site. Once the site is known (signed out, or the key
+ * expired) the browser sign-in against it comes first, with the account-and-password form as the fallback.
  * Replaces the upstream first-run wizard.
  */
 type ZhishuLoginPageProps = {
@@ -53,14 +66,21 @@ type ZhishuLoginPageProps = {
 
 export default function ZhishuLoginPage({ expired = false }: ZhishuLoginPageProps) {
   const { t } = useTranslation()
-  const { status, login, loginWithPassword, cancelLogin } = useZhishuAccount()
-  // The account's own site after a sign-in on this computer, otherwise the main site.
-  const site = status?.site ?? ZHISHU_DEFAULT_SITE
-  const [mode, setMode] = useState<'browser' | 'password'>('browser')
+  const { status, login, loginWithPassword, loginWithCode, cancelLogin } = useZhishuAccount()
+  // The account's own site after a sign-in on this computer; before it there is no site to sign in to or link.
+  const siteKnown = status?.siteKnown === true
+  const site = status?.siteKnown ? status.site : ''
+  const [mode, setMode] = useState<LoginMode>('browser')
+  const shownMode: LoginMode = siteKnown ? mode : 'code'
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [phase, setPhase] = useState<'idle' | 'browser' | 'password'>('idle')
+  const [loginCode, setLoginCode] = useState('')
+  const [phase, setPhase] = useState<'idle' | LoginMode>('idle')
   const [error, setError] = useState(() => (expired ? t('zhishu.login.expired') : ''))
+  // A newer attempt (a code found while the browser sign-in waits) cancels the older one; only it updates the page.
+  const attempt = useRef(0)
+  // Each copied code is tried once, so a used or expired one left on the clipboard does not retry on every focus.
+  const triedCodes = useRef(new Set<string>())
   // Updates otherwise need a sign-in; a build that cannot sign in must still learn there is a newer one.
   const [update, setUpdate] = useState<ZhishuUpdateInfo | null>(null)
   useEffect(() => {
@@ -77,21 +97,26 @@ export default function ZhishuLoginPage({ expired = false }: ZhishuLoginPageProp
     else if (key) setError(t(key))
   }
 
+  const runLogin = async (kind: LoginMode, signIn: () => Promise<unknown>) => {
+    const id = ++attempt.current
+    setError('')
+    setPhase(kind)
+    try {
+      await signIn()
+    } catch (loginError) {
+      if (id === attempt.current) showError(loginError)
+    } finally {
+      if (id === attempt.current) setPhase('idle')
+    }
+  }
+
   const handleBrowserLogin = async () => {
     const normalized = normalizeZhishuSite(site)
     if (!normalized) {
       setError(t('zhishu.error.invalid_site'))
       return
     }
-    setError('')
-    setPhase('browser')
-    try {
-      await login(normalized)
-    } catch (loginError) {
-      showError(loginError)
-    } finally {
-      setPhase('idle')
-    }
+    await runLogin('browser', () => login(normalized))
   }
 
   const handlePasswordLogin = async (event: FormEvent<HTMLFormElement>) => {
@@ -105,24 +130,46 @@ export default function ZhishuLoginPage({ expired = false }: ZhishuLoginPageProp
       setError(t('zhishu.error.missing_credentials'))
       return
     }
-    setError('')
-    setPhase('password')
-    try {
-      await loginWithPassword(normalized, username, password)
-    } catch (loginError) {
-      showError(loginError)
-    } finally {
-      setPhase('idle')
-    }
+    await runLogin('password', () => loginWithPassword(normalized, username, password))
   }
 
-  const switchMode = (next: 'browser' | 'password') => {
+  const handleCodeLogin = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const code = loginCode.trim()
+    if (!code) {
+      setError(t('zhishu.error.missing_login_code'))
+      return
+    }
+    triedCodes.current.add(code)
+    await runLogin('code', () => loginWithCode(code))
+  }
+
+  // The website's 「复制登录码」 then opening (or switching back to) the app signs in by itself. A code found
+  // while the browser sign-in waits replaces it (main cancels the wait); a sign-in already sending is left alone.
+  const signInWithCopiedCode = useEffectEvent((code: string) => {
+    if (!code || triedCodes.current.has(code) || phase === 'code' || phase === 'password') return
+    triedCodes.current.add(code)
+    void runLogin('code', () => loginWithCode(code))
+  })
+  useEffect(() => {
+    const checkClipboard = () => {
+      void ipcApi
+        .request('zhishu.read_login_code')
+        .then((code) => signInWithCopiedCode(code))
+        .catch((readError: unknown) => logger.warn('Reading the copied login code failed', readError as Error))
+    }
+    checkClipboard()
+    window.addEventListener('focus', checkClipboard)
+    return () => window.removeEventListener('focus', checkClipboard)
+  }, [])
+
+  const switchMode = (next: LoginMode) => {
     setError('')
     setMode(next)
   }
 
   const busy = phase !== 'idle'
-  const registerSite = normalizeZhishuSite(site) ?? ZHISHU_DEFAULT_SITE
+  const registerSite = normalizeZhishuSite(site)
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-sidebar text-foreground">
@@ -139,13 +186,14 @@ export default function ZhishuLoginPage({ expired = false }: ZhishuLoginPageProp
               <h1 className="m-0 font-semibold text-2xl text-foreground">{t('zhishu.app_name')}</h1>
               <p className="m-0 text-muted-foreground text-sm">{t('zhishu.login.subtitle')}</p>
             </div>
-            {mode === 'browser' ? (
+            {shownMode === 'browser' ? (
               <div className="mt-8 flex w-full flex-col gap-3">
                 <Button
                   type="button"
                   size="lg"
                   className="h-11 w-full rounded-xl"
                   loading={phase === 'browser'}
+                  disabled={phase === 'code'}
                   onClick={() => void handleBrowserLogin()}>
                   {phase !== 'browser' && <LogIn size={16} />}
                   {t('zhishu.login.button')}
@@ -158,7 +206,26 @@ export default function ZhishuLoginPage({ expired = false }: ZhishuLoginPageProp
                     </Button>
                   </div>
                 )}
+                <p className="m-0 text-center text-muted-foreground text-xs">
+                  {phase === 'code' ? t('zhishu.login.code_signing_in') : t('zhishu.login.code_hint')}
+                </p>
               </div>
+            ) : shownMode === 'code' ? (
+              <form className="mt-8 flex w-full flex-col gap-3" onSubmit={(event) => void handleCodeLogin(event)}>
+                <Input
+                  aria-label={t('zhishu.login.code_placeholder')}
+                  placeholder={t('zhishu.login.code_placeholder')}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={loginCode}
+                  disabled={busy}
+                  onChange={(event) => setLoginCode(event.target.value)}
+                />
+                <Button type="submit" size="lg" className="h-11 w-full rounded-xl" loading={phase === 'code'}>
+                  {t('zhishu.login.submit')}
+                </Button>
+                <p className="m-0 text-center text-muted-foreground text-xs">{t('zhishu.login.code_hint')}</p>
+              </form>
             ) : (
               <form className="mt-8 flex w-full flex-col gap-3" onSubmit={(event) => void handlePasswordLogin(event)}>
                 <Input
@@ -193,32 +260,43 @@ export default function ZhishuLoginPage({ expired = false }: ZhishuLoginPageProp
                 <p className="m-0 text-foreground text-sm">
                   {t('zhishu.login.update_available', { version: update.latest })}
                 </p>
-                <Button type="button" variant="link" size="sm" onClick={() => void openExternalWebsite(update.pageUrl)}>
-                  {t('zhishu.login.update_download')}
+                {update.pageUrl ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    onClick={() => void openExternalWebsite(update.pageUrl)}>
+                    {t('zhishu.login.update_download')}
+                  </Button>
+                ) : (
+                  <p className="m-0 text-muted-foreground text-xs">{t('zhishu.login.update_on_site')}</p>
+                )}
+              </div>
+            )}
+            {registerSite && (
+              <div className="mt-8 flex w-full flex-col items-center gap-2">
+                {LOGIN_MODES.filter((item) => item.mode !== shownMode).map((item) => (
+                  <Button
+                    key={item.mode}
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => switchMode(item.mode)}>
+                    <item.icon size={14} />
+                    {t(item.label)}
+                  </Button>
+                ))}
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  className="text-muted-foreground"
+                  onClick={() => void openExternalWebsite(`${registerSite}/sign-up`)}>
+                  {t('zhishu.login.no_account')}
                 </Button>
               </div>
             )}
-            <div className="mt-8 flex w-full flex-col items-center gap-2">
-              {mode === 'browser' ? (
-                <Button type="button" variant="link" size="sm" disabled={busy} onClick={() => switchMode('password')}>
-                  <KeyRound size={14} />
-                  {t('zhishu.login.password_mode')}
-                </Button>
-              ) : (
-                <Button type="button" variant="link" size="sm" disabled={busy} onClick={() => switchMode('browser')}>
-                  <LogIn size={14} />
-                  {t('zhishu.login.browser_mode')}
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                className="text-muted-foreground"
-                onClick={() => void openExternalWebsite(`${registerSite}/sign-up`)}>
-                {t('zhishu.login.no_account')}
-              </Button>
-            </div>
           </div>
         </section>
       </div>

@@ -290,6 +290,14 @@ export async function loginToZhishu(site: string): Promise<ZhishuStatus> {
   return status
 }
 
+/** Sign-in with a login code copied on the website. */
+export async function loginToZhishuWithCode(code: string): Promise<ZhishuStatus> {
+  const { status, defaultModel } = await ipcApi.request('zhishu.code_login', { code })
+  pendingSignIn = { recommended: defaultModel }
+  failedSignIn = null
+  return status
+}
+
 /** In-app sign-in with the account name (or email) and password. */
 export async function loginToZhishuWithPassword(
   site: string,

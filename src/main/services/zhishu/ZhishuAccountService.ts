@@ -3,13 +3,14 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import type { FetchFunction } from '@ai-sdk/provider-utils'
-import { app, net, shell } from 'electron'
+import { app, clipboard, net, shell } from 'electron'
 import semver from 'semver'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { providerService } from '@main/data/services/ProviderService'
 import {
+  findZhishuLoginCode,
   isZhishuManaged,
   normalizeZhishuSite,
   ZHISHU_APP_KEY,
@@ -18,6 +19,13 @@ import {
   ZHISHU_PROVIDER_ID,
   ZHISHU_PROVIDER_NAME
 } from '@shared/data/presets/zhishu'
+import {
+  EMPTY_ZHISHU_BALANCE,
+  parseZhishuBalance,
+  parseZhishuTopUpInfo,
+  parseZhishuTopUpOrder,
+  parseZhishuTopUpOrderStatus
+} from '@shared/data/presets/zhishuTopUp'
 import { ENDPOINT_TYPE, type EndpointType } from '@shared/data/types/model'
 import type { EndpointConfig, Provider } from '@shared/data/types/provider'
 import { IpcError } from '@shared/ipc/errors/IpcError'
@@ -26,11 +34,15 @@ import type {
   ZhishuBalance,
   ZhishuImageKey,
   ZhishuLoginResult,
+  ZhishuPayMethod,
   ZhishuSetupGift,
   ZhishuSpend,
   ZhishuStatus,
   ZhishuTool,
   ZhishuToolKey,
+  ZhishuTopUpInfo,
+  ZhishuTopUpOrder,
+  ZhishuTopUpOrderStatus,
   ZhishuUpdateInfo
 } from '@shared/ipc/schemas/zhishu'
 
@@ -111,16 +123,25 @@ export class ZhishuAccountService {
 
   getStatus(): ZhishuStatus {
     const provider = this.findProvider()
+    const ownSite = this.ownSite(provider)
     return {
       managed: isZhishuManaged(),
       loggedIn: this.isLoggedIn(provider),
-      // The website origin is kept in `notes`; the API host may differ (see saveAccount).
-      site:
-        provider?.settings?.notes ||
-        provider?.endpointConfigs?.[ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS]?.baseUrl ||
-        ZHISHU_DEFAULT_SITE,
+      site: ownSite ?? ZHISHU_DEFAULT_SITE,
+      siteKnown: ownSite !== null,
       userName: provider?.settings?.oauthUsername ?? ''
     }
+  }
+
+  /**
+   * The website this computer's account belongs to, remembered after the first sign-in (also once signed out),
+   * or null before it. Links for the user go here; one app serves several sites, so never guess the main site.
+   */
+  ownSite(provider = this.findProvider()): string | null {
+    // The website origin is kept in `notes`; the API host may differ (see saveAccount).
+    return (
+      provider?.settings?.notes || provider?.endpointConfigs?.[ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS]?.baseUrl || null
+    )
   }
 
   /** Where and with which key to call the site's relay (`/v1/…`), or null when signed out. */
@@ -206,6 +227,23 @@ export class ZhishuAccountService {
     return this.finishSignIn(site, '/api/desktop/password-login', { username: username.trim(), password })
   }
 
+  /**
+   * Sign-in with a login code copied on the website's 工作台 page. Every code goes to the main site, which hands
+   * another site's code on to that site; the answer names the account's own site, and later requests go there.
+   */
+  async codeLogin(codeInput: string): Promise<ZhishuLoginResult> {
+    const code = findZhishuLoginCode(codeInput)
+    if (!code) throw new IpcError(zhishuErrorCodes.INVALID_LOGIN_CODE, 'Not a login code')
+    this.cancelLogin()
+    return this.finishSignIn(ZHISHU_DEFAULT_SITE, '/api/desktop/code-login', { code })
+  }
+
+  /** The login code the user copied on the website, so the login page can sign in when the app is opened. */
+  readLoginCode(): string {
+    if (this.getStatus().loggedIn) return ''
+    return findZhishuLoginCode(clipboard.readText()) ?? ''
+  }
+
   /** Asks the site for the account's key and stores the account. */
   private async finishSignIn(site: string, path: string, body: Record<string, string>): Promise<ZhishuLoginResult> {
     let result: TokenResponse
@@ -253,15 +291,18 @@ export class ZhishuAccountService {
     return this.getStatus()
   }
 
-  /** Compares this build with the version listed for the app on the user's site. */
+  /**
+   * Compares this build with the version listed for the app on the user's site. Before the first sign-in it asks
+   * the main site but gives no page to open: the user goes back to the site they downloaded the app from.
+   */
   async checkUpdate(): Promise<ZhishuUpdateInfo> {
-    const site = this.getStatus().site
+    const { site, siteKnown } = this.getStatus()
     const current = app.getVersion()
     const info: ZhishuUpdateInfo = {
       current,
       latest: '',
       updateAvailable: false,
-      pageUrl: `${site}/apps/${ZHISHU_APP_KEY}`
+      pageUrl: siteKnown ? `${site}/apps/${ZHISHU_APP_KEY}` : ''
     }
     try {
       const response = await net.fetch(`${site}/api/apps/${ZHISHU_APP_KEY}`, { signal: AbortSignal.timeout(10_000) })
@@ -318,10 +359,13 @@ export class ZhishuAccountService {
     }
   }
 
-  /** What the account can still spend, formatted by the site (sub-accounts see the main account's wallet). */
+  /**
+   * What the account can still spend, its image vouchers and the models paid with them, formatted by the site
+   * (team members see the main account's wallet).
+   */
   async getBalance(): Promise<ZhishuBalance> {
     const status = this.getStatus()
-    if (!status.loggedIn) return { display: '', low: false }
+    if (!status.loggedIn) return EMPTY_ZHISHU_BALANCE
     try {
       const response = await net.fetch(`${status.site}/api/apps/connect/balance`, {
         method: 'POST',
@@ -330,15 +374,76 @@ export class ZhishuAccountService {
       })
       if (response.status === 401) {
         this.reportUnauthorized()
-        return { display: '', low: false }
+        return EMPTY_ZHISHU_BALANCE
       }
-      const result = (await response.json()) as { success?: boolean; data?: { display?: string; low?: boolean } }
-      if (!result.success) return { display: '', low: false }
-      return { display: result.data?.display ?? '', low: result.data?.low === true }
+      const result = (await response.json()) as { success?: boolean; data?: unknown }
+      if (!result.success) return EMPTY_ZHISHU_BALANCE
+      return parseZhishuBalance(result.data)
     } catch (error) {
       logger.warn('Reading the Zhishu balance failed', error as Error)
-      return { display: '', low: false }
+      return EMPTY_ZHISHU_BALANCE
     }
+  }
+
+  /** The site's top-up packages and payment methods (only the workbench's own sign-in key may top up). */
+  async getTopUpInfo(): Promise<ZhishuTopUpInfo> {
+    return parseZhishuTopUpInfo(await this.requestTopUp('GET', '/api/apps/connect/topup/info'))
+  }
+
+  /** Places an order paid by scanning a QR code; the site's refusal (team member, method off…) is thrown as is. */
+  async createTopUpOrder(method: ZhishuPayMethod, packageId: string): Promise<ZhishuTopUpOrder> {
+    const order = parseZhishuTopUpOrder(
+      await this.requestTopUp('POST', `/api/apps/connect/topup/${method}`, { package_id: packageId })
+    )
+    // No code to show: the dialog says it could not create one (empty message = no site text to show).
+    if (!order) throw new IpcError(zhishuErrorCodes.REJECTED, '')
+    return order
+  }
+
+  async getTopUpOrder(method: ZhishuPayMethod, tradeNo: string): Promise<ZhishuTopUpOrderStatus> {
+    return parseZhishuTopUpOrderStatus(
+      await this.requestTopUp('GET', `/api/apps/connect/topup/${method}/${encodeURIComponent(tradeNo)}`)
+    )
+  }
+
+  /**
+   * One top-up call with the account key; returns the reply's `data`. Failures are thrown as error codes the
+   * dialog words itself; only the site's own refusal text travels in the message (REJECTED), empty when it gave none.
+   */
+  private async requestTopUp(method: 'GET' | 'POST', path: string, body?: Record<string, string>): Promise<unknown> {
+    const status = this.getStatus()
+    if (!status.loggedIn) throw new IpcError(zhishuErrorCodes.SIGNED_OUT, '')
+    let response: Response
+    try {
+      response = await net.fetch(`${status.site}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${providerService.resolveApiKey(ZHISHU_PROVIDER_ID).value}`,
+          ...(body ? { 'Content-Type': 'application/json' } : {})
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      })
+    } catch (error) {
+      logger.warn(`Zhishu top-up request failed: ${path}`, error as Error)
+      throw new IpcError(zhishuErrorCodes.NETWORK, '')
+    }
+    if (response.status === 401) this.reportUnauthorized()
+    if (response.status === 429) throw new IpcError(zhishuErrorCodes.TOO_MANY_ATTEMPTS, '')
+    // An older site without these endpoints answers 404 with a page, not JSON.
+    if (response.status === 404) throw new IpcError(zhishuErrorCodes.UNSUPPORTED, '')
+    // The API answers { success, message, data }; a refused key is answered { error: { message } }.
+    let result: { success?: boolean; message?: string; data?: unknown; error?: { message?: string } }
+    try {
+      result = await response.json()
+    } catch (error) {
+      logger.warn(`Zhishu top-up reply was not JSON: ${path} (HTTP ${response.status})`, error as Error)
+      throw new IpcError(zhishuErrorCodes.NETWORK, '')
+    }
+    if (!result.success) {
+      throw new IpcError(zhishuErrorCodes.REJECTED, result.message || result.error?.message || '')
+    }
+    return result.data
   }
 
   /** The site's one-click setup gift for this account; `unavailable` when it can't be read. */

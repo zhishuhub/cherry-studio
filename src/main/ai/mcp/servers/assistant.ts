@@ -24,6 +24,7 @@ import {
   UpdateAgentToolInputSchema
 } from '@main/ai/agents/agentConfigToolSchemas'
 import { type AssistantToolName, DEFAULT_ASSISTANT_TOOL_NAMES } from '@main/ai/toolApproval/assistantToolNames'
+import { zhishuAccountService } from '@main/services/zhishu/ZhishuAccountService'
 import { providerChatBaseUrl } from '@main/utils/providerEndpoint'
 import { AgentConfigToolOutputSchema, AssistantCreateToolOutputSchema } from '@shared/ai/agentConfigToolOutput'
 import { ThemeMode } from '@shared/data/preference/preferenceTypes'
@@ -32,10 +33,10 @@ import {
   APP_DISPLAY_NAME,
   APP_LATIN_NAME,
   isZhishuManaged,
-  ZHISHU_DEFAULT_SITE,
   ZHISHU_LANGUAGES,
   ZHISHU_PROVIDER_ID,
-  ZHISHU_PROVIDER_NAME
+  ZHISHU_PROVIDER_NAME,
+  ZHISHU_REPO_URL
 } from '@shared/data/presets/zhishu'
 import { parseUniqueModelId, type UniqueModelId } from '@shared/data/types/model'
 import type { DoctorRunTier } from '@shared/types/doctor'
@@ -203,7 +204,8 @@ function toZhishuManifest(manifest: Record<string, unknown>): Record<string, unk
   const codeCliTools = LOCAL_AGENT_PRESETS.filter((preset) => !preset.retired && isZhishuCliTool(preset.id))
   return {
     ...manifest,
-    package: { ...packageInfo, name: APP_DISPLAY_NAME, homepage: ZHISHU_DEFAULT_SITE },
+    // The homepage is the account's own site: one app serves several sites.
+    package: { ...packageInfo, name: APP_DISPLAY_NAME, homepage: zhishuAccountService.ownSite() ?? ZHISHU_REPO_URL },
     routes: {
       ...routes,
       primary: routes?.primary?.filter((entry) => !isZhishuHiddenRoute(entry.path)),

@@ -19,6 +19,7 @@ import { t } from '@main/i18n'
 import { openRequestPath } from '@main/services/file'
 import { fitMainWindowBounds, resolveMainWindowOptions } from '@main/services/mainWindowBounds'
 import { openTabInMainWindow, resetMainRendererTabAttachDelivery } from '@main/services/mainWindowNavigation'
+import { zhishuAccountService } from '@main/services/zhishu/ZhishuAccountService'
 import {
   AgentDevPreviewRequestPolicy,
   AgentHtmlArtifactRequestPolicy,
@@ -28,7 +29,7 @@ import {
 import { getAppEdition } from '@main/utils/appEdition'
 import { isAllowedHtmlArtifactRequest } from '@main/utils/htmlArtifactRequest'
 import { getWindowsBackgroundMaterial, replaceDevtoolsFont } from '@main/utils/windowUtil'
-import { isZhishuManaged, ZHISHU_APP_KEY, ZHISHU_DEFAULT_SITE } from '@shared/data/presets/zhishu'
+import { isZhishuManaged, ZHISHU_APP_KEY, ZHISHU_RELEASES_URL } from '@shared/data/presets/zhishu'
 import { IpcChannel } from '@shared/IpcChannel'
 import type { MainWindowInitData } from '@shared/types/mainWindow'
 import { normalizeBrowserEntryUrl, normalizeBrowserUrl } from '@shared/utils/browserUrl'
@@ -545,9 +546,12 @@ export class MainWindowService extends BaseService {
       noLink: true
     })
     if (response === 0) {
+      const ownSite = isZhishuManaged() ? zhishuAccountService.ownSite() : null
       await shell.openExternal(
         isZhishuManaged()
-          ? `${ZHISHU_DEFAULT_SITE}/apps/${ZHISHU_APP_KEY}`
+          ? ownSite
+            ? `${ownSite}/apps/${ZHISHU_APP_KEY}`
+            : ZHISHU_RELEASES_URL
           : getAppEdition() === 'cn'
             ? 'https://cherryai.com.cn/download'
             : 'https://cherryai.com/download'

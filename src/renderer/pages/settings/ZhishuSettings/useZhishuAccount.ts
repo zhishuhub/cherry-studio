@@ -1,14 +1,16 @@
 import { useCallback } from 'react'
-import useSWR from 'swr'
+import useSWR, { mutate as mutateKey } from 'swr'
 
 import { useInvalidateCache } from '@data/hooks/useDataApi'
 import { ipcApi } from '@renderer/ipc'
+import { rememberZhishuTeamMember } from '@renderer/services/zhishuAppPage'
 import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { ZhishuStatus } from '@shared/ipc/schemas/zhishu'
 
 import {
   hasPendingZhishuSignIn,
   loginToZhishu,
+  loginToZhishuWithCode,
   loginToZhishuWithPassword,
   prepareZhishuAccount,
   refreshZhishuAccountModels,
@@ -46,9 +48,24 @@ export function useZhishuAccount() {
     [mutate]
   )
 
+  const loginWithCode = useCallback(
+    async (code: string): Promise<ZhishuStatus> => {
+      const next = await loginToZhishuWithCode(code)
+      await mutate(next, { revalidate: false })
+      return next
+    },
+    [mutate]
+  )
+
   const logout = useCallback(async () => {
     const next = await ipcApi.request('zhishu.logout')
     await mutate(next, { revalidate: false })
+    // The next account must not see this one's balance, vouchers or team flag while its own load.
+    await Promise.all([
+      mutateKey('zhishu/balance', undefined, { revalidate: false }),
+      mutateKey('zhishu/spend', undefined, { revalidate: false })
+    ])
+    rememberZhishuTeamMember(null)
     await invalidate(true)
   }, [invalidate, mutate])
 
@@ -88,6 +105,7 @@ export function useZhishuAccount() {
     error,
     login,
     loginWithPassword,
+    loginWithCode,
     logout,
     verify,
     prepare,

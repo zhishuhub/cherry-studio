@@ -1,6 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { isZhishuManaged, normalizeZhishuSite, zhishuSkillText } from '@shared/data/presets/zhishu'
+import { findZhishuLoginCode, isZhishuManaged, normalizeZhishuSite, zhishuSkillText } from '@shared/data/presets/zhishu'
+
+describe('findZhishuLoginCode', () => {
+  const token = 'Ab3_-'.repeat(8) + 'xyz'
+
+  it('takes the code copied on the website, with or without surrounding whitespace', () => {
+    expect(findZhishuLoginCode(`WB-2${token}`)).toBe(`WB-2${token}`)
+    expect(findZhishuLoginCode(`  WB-K${token}\n`)).toBe(`WB-K${token}`)
+  })
+
+  it('ignores other clipboard text, connect codes and cut-off codes', () => {
+    expect(findZhishuLoginCode('')).toBeNull()
+    expect(findZhishuLoginCode('hello world')).toBeNull()
+    expect(findZhishuLoginCode('APP-K234-5678-9ABC')).toBeNull()
+    expect(findZhishuLoginCode(`WB-2${token.slice(1)}`)).toBeNull()
+    expect(findZhishuLoginCode(`my code is WB-2${token}`)).toBeNull()
+  })
+})
 
 describe('normalizeZhishuSite', () => {
   it('turns what users type for their site into its https origin', () => {

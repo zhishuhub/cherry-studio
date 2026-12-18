@@ -13,6 +13,8 @@ import { toast } from '@renderer/services/toast'
 const logger = loggerService.withContext('ZhishuGate')
 const ZhishuLoginPage = lazy(() => import('./ZhishuLoginPage'))
 const ZhishuWelcome = lazy(() => import('./ZhishuWelcome'))
+// The in-app top-up dialog; openZhishuRecharge() opens it from anywhere in this window.
+const ZhishuRechargeHost = lazy(() => import('@renderer/components/ZhishuRechargeDialog'))
 // Same cap main applies per run.
 const MAX_REPORTED_ERRORS = 10
 
@@ -122,6 +124,9 @@ export default function ZhishuGate(props: ZhishuGateProps) {
       <AppShell />
       <Suspense fallback={null}>
         <ZhishuWelcome />
+      </Suspense>
+      <Suspense fallback={null}>
+        <ZhishuRechargeHost />
       </Suspense>
     </>
   )

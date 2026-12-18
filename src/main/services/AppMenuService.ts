@@ -10,7 +10,7 @@ import type { NativeCommandMenuItem, NativeMenuItem } from '@main/services/menu/
 import { toElectronMenuTemplate } from '@main/services/menu/adapters/nativeMenuAdapter'
 import { zhishuAccountService } from '@main/services/zhishu/ZhishuAccountService'
 import type { PreferenceShortcutType } from '@shared/data/preference/preferenceTypes'
-import { APP_DISPLAY_NAME, isZhishuManaged, ZHISHU_APP_KEY } from '@shared/data/presets/zhishu'
+import { APP_DISPLAY_NAME, isZhishuManaged, ZHISHU_APP_KEY, ZHISHU_RELEASES_URL } from '@shared/data/presets/zhishu'
 import type { SupportedPlatform } from '@shared/types/command'
 import {
   type CommandId,
@@ -245,18 +245,21 @@ export class AppMenuService extends BaseService {
     Menu.setApplicationMenu(menu)
   }
 
-  /** Help in the Zhishu build: the signed-in site and this app's page there, where feedback is left. */
+  /**
+   * Help in the Zhishu build: the account's site and this app's page there, where feedback is left. The menu is
+   * built before sign-in, so the site is read on click; before the first sign-in both open the releases page.
+   */
   private zhishuHelpItems(): NativeMenuItem[] {
-    const site = zhishuAccountService.getStatus().site
-    const open = (url: string) => {
+    const open = (path: string) => {
+      const ownSite = zhishuAccountService.ownSite()
       void application
         .get('MainWindowService')
-        .openWebsite(url)
+        .openWebsite(ownSite ? `${ownSite}${path}` : ZHISHU_RELEASES_URL)
         .catch((error) => logger.warn('Failed to open website', { error }))
     }
     return [
-      { type: 'custom', label: t('appMenu.website'), click: () => open(site) },
-      { type: 'custom', label: t('appMenu.feedback'), click: () => open(`${site}/apps/${ZHISHU_APP_KEY}`) }
+      { type: 'custom', label: t('appMenu.website'), click: () => open('') },
+      { type: 'custom', label: t('appMenu.feedback'), click: () => open(`/apps/${ZHISHU_APP_KEY}`) }
     ]
   }
 

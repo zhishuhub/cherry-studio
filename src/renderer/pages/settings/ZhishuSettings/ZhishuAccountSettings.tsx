@@ -16,6 +16,8 @@ import { useZhishuSetupGift } from '@renderer/hooks/useZhishuSetupGift'
 import { ipcApi } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
 import { openExternalWebsite } from '@renderer/services/website'
+import { openZhishuRecharge } from '@renderer/services/zhishuAppPage'
+import { cn } from '@renderer/utils/style'
 
 import { useZhishuAccount } from './useZhishuAccount'
 
@@ -61,6 +63,9 @@ export function ZhishuAccountSettings() {
 
   let balanceText = balance.data?.display || t('zhishu.account.balance_unavailable')
   if (!balance.data && !balance.error) balanceText = '…'
+  const teamMember = balance.data?.teamMember === true
+  // Vouchers show only on a site that has them on and reports them (0 included).
+  const imageCredits = balance.data?.imageCreditsEnabled ? balance.data.imageCredits : null
 
   return (
     <SettingsContentColumn theme={theme}>
@@ -78,7 +83,9 @@ export function ZhishuAccountSettings() {
         <SettingRow className="gap-3">
           <SettingRowTitle>{t('zhishu.account.balance')}</SettingRowTitle>
           <div className="flex items-center gap-2">
-            <span className="text-foreground text-sm tabular-nums">{balanceText}</span>
+            <span className={cn('text-sm tabular-nums', balance.data?.low ? 'text-warning' : 'text-foreground')}>
+              {balanceText}
+            </span>
             <Button
               size="icon-sm"
               variant="ghost"
@@ -90,11 +97,35 @@ export function ZhishuAccountSettings() {
               }}>
               <RefreshCw size={14} className={balance.isValidating ? 'animate-spin' : undefined} />
             </Button>
-            <Button size="sm" variant="outline" onClick={() => void openExternalWebsite(`${site}/wallet`)}>
-              {t('zhishu.account.recharge')}
-            </Button>
+            {!teamMember && (
+              <Button size="sm" variant="outline" onClick={() => void openZhishuRecharge()}>
+                {t('zhishu.account.recharge')}
+              </Button>
+            )}
           </div>
         </SettingRow>
+        {(balance.data?.low || teamMember) && (
+          <p className="mt-1.5 text-right text-muted-foreground text-xs">
+            {t(
+              balance.data?.low
+                ? teamMember
+                  ? 'zhishu.account.low_hint_team'
+                  : 'zhishu.account.low_hint'
+                : 'zhishu.account.team_shared'
+            )}
+          </p>
+        )}
+        {imageCredits !== null && (
+          <>
+            <Divider className="my-3" />
+            <SettingRow className="gap-3">
+              <SettingRowTitle>{t('zhishu.account.image_credits_title')}</SettingRowTitle>
+              <span className="text-foreground text-sm tabular-nums">
+                {t('zhishu.account.image_credits_count', { number: imageCredits })}
+              </span>
+            </SettingRow>
+          </>
+        )}
         {(gift?.status === 'available' || gift?.status === 'pending') && (
           <>
             <Divider className="my-3" />
