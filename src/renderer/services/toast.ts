@@ -61,7 +61,7 @@ function errorFromException(error: unknown, context: ErrorToastContext = {}): st
     ? () => openSettingsTab(`/settings/provider?id=${encodeURIComponent(provider.id)}`)
     : undefined
   const billing = provider?.websites?.billing
-  // The Zhishu account is topped up in the app (scan a QR code); its preset carries no billing link.
+  // The Zhishu account is topped up on its site's wallet page; its preset carries no billing link.
   // A team member can't top up (the main account does), so the error then offers no action.
   const zhishuAccount = isZhishuManaged() && provider?.id === ZHISHU_PROVIDER_ID && !context.actions?.billing
   const zhishuBilling = zhishuAccount && !isZhishuTeamMember()

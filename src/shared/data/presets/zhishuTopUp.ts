@@ -1,17 +1,10 @@
 /**
- * Zhishu Workbench: the account's balance, image vouchers and in-app top-ups. Reads the site's replies
- * (`/api/apps/connect/balance`, `/api/apps/connect/topup/*`) into the IPC shapes, and holds the small rules the
- * recharge dialog and the voucher hint follow. No Electron or React here, so both sides and the tests share it.
+ * Zhishu Workbench: the account's balance and image vouchers. Reads the site's replies
+ * (`/api/apps/connect/balance`, `/api/apps/connect/topup/info`) into the IPC shapes, and holds the small rule the
+ * voucher hint follows. Top-ups happen on the site's wallet page. No Electron or React here, so both sides and the tests share it.
  */
 
-import type {
-  ZhishuBalance,
-  ZhishuPayMethod,
-  ZhishuTopUpInfo,
-  ZhishuTopUpOrder,
-  ZhishuTopUpOrderStatus,
-  ZhishuTopUpPackage
-} from '@shared/ipc/schemas/zhishu'
+import type { ZhishuBalance, ZhishuTopUpInfo, ZhishuTopUpPackage } from '@shared/ipc/schemas/zhishu'
 
 export const EMPTY_ZHISHU_BALANCE: ZhishuBalance = {
   display: '',
@@ -22,23 +15,10 @@ export const EMPTY_ZHISHU_BALANCE: ZhishuBalance = {
   teamMember: false
 }
 
-/** The daily low-balance notification; the notification center offers the in-app top-up for it. */
+/** The daily low-balance notification; the notification center offers the site's wallet page for it. */
 export const ZHISHU_LOW_BALANCE_NOTIFICATION_KIND = 'zhishu-low-balance'
 /** The same notice for a team member, who can't top up (no top-up button). */
 export const ZHISHU_LOW_BALANCE_TEAM_NOTIFICATION_KIND = 'zhishu-low-balance-team'
-
-/** Packages under this many yuan stay on the website (the app offers the ones people actually buy). */
-export const ZHISHU_RECHARGE_MIN_PAY = 100
-
-/** Package names the site shows, by package id; other ids go without a name. */
-export const ZHISHU_RECHARGE_TIER_KEYS: Record<string, string> = {
-  value: 'zhishu.recharge.tier.value',
-  pro: 'zhishu.recharge.tier.pro',
-  ultra: 'zhishu.recharge.tier.ultra',
-  max: 'zhishu.recharge.tier.max'
-}
-
-const ORDER_STATUSES = ['pending', 'success', 'failed', 'expired', 'voided'] as const
 
 type Raw = Record<string, unknown>
 
@@ -98,92 +78,6 @@ export function parseZhishuTopUpInfo(data: unknown): ZhishuTopUpInfo {
     alipay: { enabled: raw.enable_alipay_topup === true, packages: parsePackages(raw.alipay_packages) },
     imageCreditModels: modelNames(raw.image_credit_models)
   }
-}
-
-/** A placed order; null when the reply has no code to scan or no order number. */
-export function parseZhishuTopUpOrder(data: unknown): ZhishuTopUpOrder | null {
-  if (!isRaw(data)) return null
-  const qrCode = text(data.qr_code)
-  const tradeNo = text(data.trade_no)
-  if (!qrCode || !tradeNo) return null
-  const topUpPackage = isRaw(data.package) ? data.package : {}
-  return {
-    tradeNo,
-    qrCode,
-    payUrl: text(data.pay_url),
-    expiresIn: typeof data.expires_in === 'number' && Number.isFinite(data.expires_in) ? data.expires_in : -1,
-    expiresAt: finiteNumber(data.expires_at),
-    payAmount: finiteNumber(topUpPackage.pay_amount),
-    creditAmount: finiteNumber(topUpPackage.credit_amount),
-    imageCredits: Math.max(0, Math.floor(finiteNumber(topUpPackage.image_credits)))
-  }
-}
-
-export function parseZhishuTopUpOrderStatus(data: unknown): ZhishuTopUpOrderStatus {
-  const raw = isRaw(data) ? data : {}
-  const status = ORDER_STATUSES.find((value) => value === raw.status) ?? 'pending'
-  return { status, creditAmount: finiteNumber(raw.credit_amount) }
-}
-
-/** The packages the app offers for a payment method: the site's fixed ones from ¥100 up, cheapest first. */
-export function zhishuRechargePackages(info: ZhishuTopUpInfo, method: ZhishuPayMethod): ZhishuTopUpPackage[] {
-  return info[method].packages
-    .filter((entry) => !entry.custom && entry.payAmount >= ZHISHU_RECHARGE_MIN_PAY && entry.creditAmount > 0)
-    .sort((a, b) => a.payAmount - b.payAmount)
-}
-
-/** Payment methods the site has on, WeChat first (what the website shows first). */
-export function zhishuPayMethods(info: ZhishuTopUpInfo): ZhishuPayMethod[] {
-  return (['wechat', 'alipay'] as const).filter(
-    (method) => info[method].enabled && zhishuRechargePackages(info, method).length > 0
-  )
-}
-
-/** A US-dollar credit the way the site writes it: "$1,200", cents only when there are any. */
-export function formatZhishuCredit(amount: number): string {
-  const formatted = new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
-    maximumFractionDigits: 2
-  }).format(amount)
-  return `$${formatted}`
-}
-
-/** A yuan amount without the sign: "258", or "258.5". */
-export function formatZhishuYuan(amount: number): string {
-  return new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(amount)
-}
-
-/** How long to wait before asking the site about an order again (the website's own schedule). */
-export function zhishuPaymentPollDelay(elapsedMs: number): number {
-  if (elapsedMs < 2 * 60_000) return 2_000
-  if (elapsedMs < 10 * 60_000) return 10_000
-  return 30_000
-}
-
-/**
- * When the code stops working, on this computer's clock (ms). Counted from when the reply arrived, so a wrong
- * system clock does not matter; falls back to the site's absolute time, and 0 when the site said neither.
- */
-export function zhishuPaymentDeadline(order: Pick<ZhishuTopUpOrder, 'expiresIn' | 'expiresAt'>, receivedAt: number) {
-  if (order.expiresIn >= 0) return receivedAt + order.expiresIn * 1000
-  if (order.expiresAt > 0) return order.expiresAt * 1000
-  return 0
-}
-
-/** Within this long of expiring the dialog says how many minutes are left. */
-export const ZHISHU_PAYMENT_EXPIRY_NOTICE_MS = 3 * 60_000
-
-/** Whole minutes left before the code expires, rounded up; null when there is no deadline or it is far off. */
-export function zhishuPaymentMinutesLeft(deadline: number, now: number): number | null {
-  if (deadline <= 0) return null
-  const left = deadline - now
-  if (left <= 0 || left > ZHISHU_PAYMENT_EXPIRY_NOTICE_MS) return null
-  return Math.ceil(left / 60_000)
-}
-
-/** The order can no longer be paid. */
-export function isZhishuPaymentClosed(status: ZhishuTopUpOrderStatus['status']): boolean {
-  return status === 'failed' || status === 'expired' || status === 'voided'
 }
 
 /**

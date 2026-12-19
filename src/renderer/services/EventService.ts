@@ -28,7 +28,5 @@ export const EVENT_NAMES = {
   REVEAL_ACTIVE_RESOURCE_LIST: 'REVEAL_ACTIVE_RESOURCE_LIST',
   OPEN_RESOURCE_EDIT_DIALOG: 'OPEN_RESOURCE_EDIT_DIALOG',
   /** Zhishu build: the model picker asks the login gate to sync the account's models again. */
-  ZHISHU_REFRESH_MODELS: 'ZHISHU_REFRESH_MODELS',
-  /** Zhishu build: open the in-app top-up dialog (its host lives in the login gate). */
-  ZHISHU_OPEN_RECHARGE: 'ZHISHU_OPEN_RECHARGE'
+  ZHISHU_REFRESH_MODELS: 'ZHISHU_REFRESH_MODELS'
 }

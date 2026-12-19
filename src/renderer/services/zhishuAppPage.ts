@@ -1,5 +1,4 @@
 import { ipcApi } from '@renderer/ipc'
-import { EVENT_NAMES, EventEmitter } from '@renderer/services/EventService'
 import { openExternalWebsite } from '@renderer/services/website'
 import { ZHISHU_APP_KEY } from '@shared/data/presets/zhishu'
 
@@ -18,11 +17,8 @@ export function openZhishuWalletPage(): Promise<void> {
   return openSitePage('/wallet')
 }
 
-/** Opens the in-app top-up (pay by scanning a QR code); the site's wallet page when this window has no dialog host. */
+/** Top-up: the wallet page on the account's own site (paid there, not in the app). */
 export function openZhishuRecharge(): Promise<void> {
-  if (EventEmitter.listenerCount(EVENT_NAMES.ZHISHU_OPEN_RECHARGE) > 0) {
-    return EventEmitter.emit(EVENT_NAMES.ZHISHU_OPEN_RECHARGE)
-  }
   return openZhishuWalletPage()
 }
 

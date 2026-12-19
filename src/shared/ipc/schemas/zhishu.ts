@@ -53,9 +53,6 @@ const zhishuBalanceSchema = z.object({
   teamMember: z.boolean()
 })
 
-/** How the app pays for a top-up; both show a QR code the phone scans. */
-const zhishuPayMethodSchema = z.enum(['wechat', 'alipay'])
-
 /** One of the site's fixed top-up packages. */
 const zhishuTopUpPackageSchema = z.object({
   id: z.string(),
@@ -74,30 +71,6 @@ const zhishuTopUpInfoSchema = z.object({
   alipay: z.object({ enabled: z.boolean(), packages: z.array(zhishuTopUpPackageSchema) }),
   /** Image models whose pictures are paid with vouchers first. */
   imageCreditModels: z.array(z.string())
-})
-
-/**
- * An order waiting to be paid. WeChat Pay: `qrCode` is the code to draw. Alipay: `qrCode` is the cashier page that
- * draws its own code (shown in a frame, as the website does) and `payUrl` the same page for a browser.
- */
-const zhishuTopUpOrderSchema = z.object({
-  tradeNo: z.string(),
-  qrCode: z.string(),
-  /** Alipay only; empty for WeChat Pay. */
-  payUrl: z.string(),
-  /** Seconds the code stays valid from when the site answered; -1 when the site did not say. */
-  expiresIn: z.number(),
-  /** Unix seconds the code stops working; 0 when the site did not say. */
-  expiresAt: z.number(),
-  payAmount: z.number(),
-  creditAmount: z.number(),
-  imageCredits: z.number()
-})
-
-const zhishuTopUpOrderStatusSchema = z.object({
-  /** Anything the site reports that the app does not know is treated as still waiting. */
-  status: z.enum(['pending', 'success', 'failed', 'expired', 'voided']),
-  creditAmount: z.number()
 })
 
 /** A value the user fills in before installing; `token` (`__NAME__`) marks where it goes in the install text. */
@@ -211,11 +184,8 @@ export type ZhishuImageKey = z.infer<typeof zhishuImageKeySchema>
 export type ZhishuSpend = z.infer<typeof zhishuSpendSchema>
 export type ZhishuTool = z.infer<typeof zhishuToolKeyInputSchema>['tool']
 export type ZhishuToolKey = z.infer<typeof zhishuToolKeySchema>
-export type ZhishuPayMethod = z.infer<typeof zhishuPayMethodSchema>
 export type ZhishuTopUpPackage = z.infer<typeof zhishuTopUpPackageSchema>
 export type ZhishuTopUpInfo = z.infer<typeof zhishuTopUpInfoSchema>
-export type ZhishuTopUpOrder = z.infer<typeof zhishuTopUpOrderSchema>
-export type ZhishuTopUpOrderStatus = z.infer<typeof zhishuTopUpOrderStatusSchema>
 
 export const zhishuRequestSchemas = {
   /** With `verify`, a key the site has revoked is dropped and the status turns logged-out. */
@@ -238,16 +208,6 @@ export const zhishuRequestSchemas = {
   'zhishu.get_spend': defineRoute({ input: z.void(), output: zhishuSpendSchema }),
   /** The site's top-up packages and which payment methods are on; throws with the site's message when refused. */
   'zhishu.get_topup_info': defineRoute({ input: z.void(), output: zhishuTopUpInfoSchema }),
-  /** Places a top-up order to pay by scanning a QR code; throws with the site's message when refused. */
-  'zhishu.create_topup_order': defineRoute({
-    input: z.object({ method: zhishuPayMethodSchema, packageId: z.string().min(1) }),
-    output: zhishuTopUpOrderSchema
-  }),
-  /** Whether an order has been paid; the site also checks with the payment provider while it is pending. */
-  'zhishu.get_topup_order': defineRoute({
-    input: z.object({ method: zhishuPayMethodSchema, tradeNo: z.string().min(1) }),
-    output: zhishuTopUpOrderStatusSchema
-  }),
   'zhishu.get_setup_gift': defineRoute({ input: z.void(), output: zhishuSetupGiftSchema }),
   /** Claims the gift; throws with the site's message when it can't be claimed. */
   'zhishu.claim_setup_gift': defineRoute({ input: z.void(), output: zhishuSetupGiftSchema }),

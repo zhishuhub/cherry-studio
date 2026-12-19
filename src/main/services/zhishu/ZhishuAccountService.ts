@@ -22,9 +22,7 @@ import {
 import {
   EMPTY_ZHISHU_BALANCE,
   parseZhishuBalance,
-  parseZhishuTopUpInfo,
-  parseZhishuTopUpOrder,
-  parseZhishuTopUpOrderStatus
+  parseZhishuTopUpInfo
 } from '@shared/data/presets/zhishuTopUp'
 import { ENDPOINT_TYPE, type EndpointType } from '@shared/data/types/model'
 import type { EndpointConfig, Provider } from '@shared/data/types/provider'
@@ -34,15 +32,12 @@ import type {
   ZhishuBalance,
   ZhishuImageKey,
   ZhishuLoginResult,
-  ZhishuPayMethod,
   ZhishuSetupGift,
   ZhishuSpend,
   ZhishuStatus,
   ZhishuTool,
   ZhishuToolKey,
   ZhishuTopUpInfo,
-  ZhishuTopUpOrder,
-  ZhishuTopUpOrderStatus,
   ZhishuUpdateInfo
 } from '@shared/ipc/schemas/zhishu'
 
@@ -388,22 +383,6 @@ export class ZhishuAccountService {
   /** The site's top-up packages and payment methods (only the workbench's own sign-in key may top up). */
   async getTopUpInfo(): Promise<ZhishuTopUpInfo> {
     return parseZhishuTopUpInfo(await this.requestTopUp('GET', '/api/apps/connect/topup/info'))
-  }
-
-  /** Places an order paid by scanning a QR code; the site's refusal (team member, method off…) is thrown as is. */
-  async createTopUpOrder(method: ZhishuPayMethod, packageId: string): Promise<ZhishuTopUpOrder> {
-    const order = parseZhishuTopUpOrder(
-      await this.requestTopUp('POST', `/api/apps/connect/topup/${method}`, { package_id: packageId })
-    )
-    // No code to show: the dialog says it could not create one (empty message = no site text to show).
-    if (!order) throw new IpcError(zhishuErrorCodes.REJECTED, '')
-    return order
-  }
-
-  async getTopUpOrder(method: ZhishuPayMethod, tradeNo: string): Promise<ZhishuTopUpOrderStatus> {
-    return parseZhishuTopUpOrderStatus(
-      await this.requestTopUp('GET', `/api/apps/connect/topup/${method}/${encodeURIComponent(tradeNo)}`)
-    )
   }
 
   /**
