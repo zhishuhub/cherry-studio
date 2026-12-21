@@ -1,8 +1,9 @@
 import type { ZhishuSkillCard } from '@shared/ipc/schemas/zhishu'
 import { buildGithubSkillResult } from '@shared/utils/skillMarketplace'
 
-// A folder below the repository root: the library names the installed folder after it (a root skill gets `content`).
-const GITHUB_DIR_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+)\/(.+?)\/?$/
+// A skill folder, or the repository root itself: the library names the installed folder after the folder,
+// and a root skill after the repository.
+const GITHUB_DIR_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+?)(?:\/(.+?))?\/?$/
 
 /** One skill folder of a Zhishu skill card, ready for the skill library's `github:` install. */
 export type ZhishuSkillTarget = {
@@ -13,14 +14,19 @@ export type ZhishuSkillTarget = {
   folderName: string
 }
 
-/** A GitHub skill folder (`https://github.com/<owner>/<repo>/tree/<ref>/<path>`) as an install target. */
+/**
+ * A GitHub skill folder (`https://github.com/<owner>/<repo>/tree/<ref>[/<path>]`, no path for a skill at the
+ * repository root) as an install target.
+ */
 export function githubSkillDirTarget(dirUrl: string): ZhishuSkillTarget | null {
   const match = GITHUB_DIR_URL.exec(dirUrl.trim())
   if (!match) return null
   const [, owner, repo, ref, dir] = match
-  const result = buildGithubSkillResult(`https://github.com/${owner}/${repo}/blob/${ref}/${dir}/SKILL.md`)
+  const result = buildGithubSkillResult(
+    `https://github.com/${owner}/${repo}/blob/${ref}/${dir ? `${dir}/` : ''}SKILL.md`
+  )
   if (!result?.sourceUrl) return null
-  const folderName = (dir.split('/').pop() ?? dir).replace(/[^a-zA-Z0-9_-]/g, '_')
+  const folderName = (dir ? (dir.split('/').pop() ?? dir) : repo).replace(/[^a-zA-Z0-9_-]/g, '_')
   return { installSource: result.installSource, sourceUrl: result.sourceUrl, folderName }
 }
 

@@ -1515,13 +1515,13 @@ describe('SkillService', () => {
 
     it('installs a repository-root Skill from a full commit permalink', async () => {
       const oid = 'c'.repeat(40)
-      const { skillService, installSpy, gitCalls } = await setupGithubInstall({ tree: ['SKILL.md'] })
+      const { skillService, installSpy, gitCalls, workDir } = await setupGithubInstall({ tree: ['SKILL.md'] })
 
       await skillService.install({ installSource: `github:https://github.com/owner/repo/blob/${oid}/SKILL.md` })
 
       expect(gitFetchArgs(gitCalls)).toEqual(expect.arrayContaining([oid]))
       expect(installSpy).toHaveBeenCalledWith(
-        expect.stringContaining(`${path.sep}content`),
+        path.join(workDir, 'named', 'repo'),
         'marketplace',
         `https://github.com/owner/repo/blob/${oid}/SKILL.md`
       )

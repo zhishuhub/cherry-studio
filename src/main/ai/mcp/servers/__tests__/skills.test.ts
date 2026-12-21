@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { installMock, toggleMock } = vi.hoisted(() => ({ installMock: vi.fn(), toggleMock: vi.fn() }))
 const fetchMock = vi.hoisted(() => vi.fn())
+const readCatalogMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@main/ai/skills/SkillService', () => ({
   skillService: { install: installMock, toggle: toggleMock }
 }))
+vi.mock('@main/ai/skills/skillRemoteSource', () => ({ readGithubSkillCatalog: readCatalogMock }))
 vi.mock('electron', () => ({ net: { fetch: fetchMock } }))
 
 const { createSkillsServer } = await import('../skills')
@@ -193,6 +195,52 @@ describe('skills MCP server', () => {
       const install = await callTool(server, 'install_skill', { install_source: `github:${canonicalUrl}` })
       expect(installMock).toHaveBeenCalledWith({ installSource: `github:${canonicalUrl}` })
       expect(install.isError).toBeFalsy()
+    })
+
+    it('lists every skill under a GitHub folder link and installs the one picked', async () => {
+      const server = createServer()
+      readCatalogMock.mockResolvedValue({
+        name: 'owner/kit',
+        skipped: 0,
+        items: [
+          { sourceUrl: 'https://github.com/owner/kit/blob/main/skills/a/SKILL.md' },
+          { sourceUrl: 'https://github.com/owner/kit/blob/main/skills/b/SKILL.md' }
+        ]
+      })
+      installMock.mockResolvedValue({ id: 'skill-1', name: 'b', folderName: 'b' })
+      toggleMock.mockReturnValue({ id: 'skill-1', isEnabled: true })
+
+      const search = await callTool(server, 'search_skills', { query: 'https://github.com/owner/kit/tree/main/skills' })
+
+      expect(readCatalogMock).toHaveBeenCalledWith('https://github.com/owner/kit/tree/main/skills')
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(search.content[0].text).toContain('github:https://github.com/owner/kit/blob/main/skills/a/SKILL.md')
+      const installSource = 'github:https://github.com/owner/kit/blob/main/skills/b/SKILL.md'
+      const install = await callTool(server, 'install_skill', { install_source: installSource })
+      expect(installMock).toHaveBeenCalledWith({ installSource })
+      expect(install.isError).toBeFalsy()
+    })
+
+    it('falls back to the skill at a folder link when the folder cannot be listed (no git)', async () => {
+      readCatalogMock.mockRejectedValue(new Error('spawn git ENOENT'))
+
+      const search = await callTool(createServer(), 'search_skills', {
+        query: 'https://github.com/owner/short-drama-factory/tree/master'
+      })
+
+      expect(search.content[0].text).toContain(
+        'github:https://github.com/owner/short-drama-factory/blob/master/SKILL.md'
+      )
+    })
+
+    it('asks for a SKILL.md link when a repository link cannot be listed', async () => {
+      readCatalogMock.mockRejectedValue(new Error('spawn git ENOENT'))
+
+      const search = await callTool(createServer(), 'search_skills', { query: 'https://github.com/owner/repo' })
+
+      expect(search.content[0].text).toContain('spawn git ENOENT')
+      expect(search.content[0].text).toContain('SKILL.md')
+      expect(installMock).not.toHaveBeenCalled()
     })
 
     it.each([{}, { query: '' }])('rejects a missing or empty query without searching: %j', async (args) => {

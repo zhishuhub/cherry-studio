@@ -7159,7 +7159,7 @@
   "zhishu.skills.install_failed": "安裝失敗：{{message}}",
   "zhishu.skills.install_success": "已安裝{{name}}",
   "zhishu.skills.license": "授權條款",
-  "zhishu.skills.manual_hint": "這一項要裝執行環境、登入帳號或填金鑰，不能一鍵裝好。複製安裝指令交給智慧體，它會一步步裝好。",
+  "zhishu.skills.manual_hint": "這一項不能一鍵裝好。複製安裝指令交給智慧體，它會自己裝好。",
   "zhishu.skills.minutes": "{{min}}–{{max}} 分鐘",
   "zhishu.skills.necessity": "為什麼要裝",
   "zhishu.skills.new": "新上架",

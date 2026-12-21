@@ -354,7 +354,9 @@ export class PiRuntimeConnection implements AgentRuntimeConnection {
       skillPaths: additionalSkillPaths,
       builtinTools: ['read', 'bash', 'edit', 'write', ...(process.platform === 'win32' ? ['powershell'] : [])],
       tools: managedShellTools,
-      excludeTools: [...this.disabledTools],
+      // Without Git Bash every bash call on Windows only answers "No bash shell found", and models keep
+      // retrying it instead of switching; PowerShell is the shell there.
+      excludeTools: [...this.disabledTools, ...(process.platform === 'win32' && !shellPath ? ['bash'] : [])],
       behavior,
       settings: {
         ...(shellPath ? { shellPath } : {}),

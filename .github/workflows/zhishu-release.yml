@@ -130,6 +130,8 @@ jobs:
           src/main/services/webSearch/providers/__tests__/ZhishuProvider.test.ts
           src/main/features/apiGateway/__tests__/proxyStream.stream.test.ts
           src/renderer/utils/__tests__/errorClassifier.test.ts
+          src/shared/utils/__tests__/zhishuSkillCard.test.ts
+          src/main/ai/mcp/servers/__tests__/skills.test.ts
 
       - name: Type check and build JS bundle
         run: pnpm run build

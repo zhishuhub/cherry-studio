@@ -7180,7 +7180,7 @@
   "zhishu.skills.install_failed": "安装失败：{{message}}",
   "zhishu.skills.install_success": "已安装{{name}}",
   "zhishu.skills.license": "许可证",
-  "zhishu.skills.manual_hint": "这一项要装运行环境、登录账号或填密钥，不能一键装好。复制安装指令交给智能体，它会一步步装好。",
+  "zhishu.skills.manual_hint": "这一项不能一键装好。复制安装指令交给智能体，它会自己装好。",
   "zhishu.skills.minutes": "{{min}}–{{max}} 分钟",
   "zhishu.skills.necessity": "为什么要装",
   "zhishu.skills.new": "新上架",

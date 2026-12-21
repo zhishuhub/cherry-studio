@@ -209,7 +209,19 @@ async function resolveGithubSkillTarget(identifier: string) {
     ? `https://raw.githubusercontent.com/${owner}/${repo}/refs/${namespace}/${encodeGithubPath(`${sourcePath}/${descriptorFileName}`)}`
     : `${repoUrl}/blob/${encodeGithubPath(`${sourcePath}/${descriptorFileName}`)}`
 
-  return { transportRepoUrl, oid, target, sourceUrl, descriptorFileName }
+  return { transportRepoUrl, oid, target, sourceUrl, descriptorFileName, repo }
+}
+
+/**
+ * The library names an installed folder after the fetched directory, which for a repository-root
+ * skill is the checkout itself (`content`); every such skill would share that name. It takes the
+ * repository's name instead.
+ */
+async function nameRepositoryRootSkill(tempDir: string, skillDir: string, repo: string): Promise<string> {
+  const namedDir = path.join(tempDir, 'named', sanitizeFolderName(repo))
+  await fs.promises.mkdir(path.dirname(namedDir), { recursive: true })
+  await fs.promises.rename(skillDir, namedDir)
+  return namedDir
 }
 
 /** Resolve ambiguous branch/tag URLs with the same rules used by installation. */
@@ -222,7 +234,8 @@ async function fetchFromGithub(
   openTempDir: () => Promise<string>
 ): Promise<Omit<FetchedSkill, 'tempDir'>> {
   if (!(await isGitAvailable())) return fetchFromGithubArchive(identifier, openTempDir)
-  const { transportRepoUrl, oid, target, sourceUrl, descriptorFileName } = await resolveGithubSkillTarget(identifier)
+  const { transportRepoUrl, oid, target, sourceUrl, descriptorFileName, repo } =
+    await resolveGithubSkillTarget(identifier)
 
   const tempDir = await openTempDir()
   const commit = await fetchGithubCommit(transportRepoUrl, oid, tempDir)
@@ -230,7 +243,10 @@ async function fetchFromGithub(
   await validateRepositorySkillDirectory(contentDir, skillDir, path.join(skillDir, descriptorFileName))
   await assertSkillDirectoryWithinLimits(skillDir)
 
-  return { skillDir, sourceUrl }
+  return {
+    skillDir: target.kind === 'root' ? await nameRepositoryRootSkill(tempDir, skillDir, repo) : skillDir,
+    sourceUrl
+  }
 }
 
 let gitAvailable: Promise<boolean> | undefined
@@ -308,7 +324,7 @@ async function fetchFromGithubArchive(
 
   const descriptorPath = encodeGithubPath(`${targetPath ? `${ref}/${targetPath}` : ref}/${descriptorFileName}`)
   return {
-    skillDir,
+    skillDir: targetPath ? skillDir : await nameRepositoryRootSkill(tempDir, skillDir, repo),
     sourceUrl: found.namespace
       ? `https://raw.githubusercontent.com/${owner}/${repo}/refs/${found.namespace}/${descriptorPath}`
       : `https://github.com/${owner}/${repo}/blob/${descriptorPath}`

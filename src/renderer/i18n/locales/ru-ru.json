@@ -7245,7 +7245,7 @@
   "zhishu.skills.install_failed": "Install failed: {{message}}",
   "zhishu.skills.install_success": "{{name}} installed",
   "zhishu.skills.license": "License",
-  "zhishu.skills.manual_hint": "This one needs extra setup (a runtime, a sign-in or a key). Copy the install prompt and let an agent follow it.",
+  "zhishu.skills.manual_hint": "This one cannot be installed in one click. Copy the install prompt and give it to an agent; it will set it up.",
   "zhishu.skills.minutes": "{{min}}–{{max}} min",
   "zhishu.skills.necessity": "Why install it",
   "zhishu.skills.new": "New",
