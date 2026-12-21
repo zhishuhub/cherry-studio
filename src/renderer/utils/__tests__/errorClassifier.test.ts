@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { SerializedError } from '@renderer/types/error'
 
@@ -51,6 +51,30 @@ function makeCopiedRetry(
     ...wrapper
   })
 }
+
+describe('classifyError (Zhishu output cap)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const truncated = makeError({
+    message: 'output-truncated',
+    reason: 'output-truncated',
+    finishReason: 'length',
+    i18nKey: 'output_token_limit_reached'
+  })
+
+  it('names a truncated reply instead of an unknown error in the Zhishu build', () => {
+    vi.stubGlobal('__ZHISHU_MANAGED__', true)
+    expect(classifyError(truncated, 'zhishu')).toEqual({
+      category: 'unknown',
+      i18nKey: 'error.diagnosis.zhishu_output_truncated',
+      navTarget: null
+    })
+  })
+
+  it('keeps the upstream heading outside the Zhishu build', () => {
+    expect(classifyError(truncated, 'zhishu').i18nKey).not.toBe('error.diagnosis.zhishu_output_truncated')
+  })
+})
 
 describe('classifyError', () => {
   it.each([

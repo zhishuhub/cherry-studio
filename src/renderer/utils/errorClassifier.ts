@@ -220,6 +220,11 @@ export function classifyError(error?: SerializedError, providerId?: string): Err
       navTarget: `/settings/provider?id=${encodeURIComponent(authentication.providerId)}`
     }
   }
+  // A reply cut off at the output cap is not an unknown failure, and the Zhishu build has no model settings
+  // where the user could raise the cap, so it gets its own plain heading.
+  if (isZhishuManaged() && error?.i18nKey === 'output_token_limit_reached') {
+    return { category: 'unknown', i18nKey: 'error.diagnosis.zhishu_output_truncated', navTarget: null }
+  }
   const providerSuffix = providerId ? `?id=${encodeURIComponent(providerId)}` : ''
   const classify = (category: ErrorCategory): ErrorClassification => ({
     category,

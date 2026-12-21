@@ -128,6 +128,8 @@ jobs:
           src/main/ai/messages/__tests__/zhishuImageShrink.test.ts
           src/main/data/db/seeding/seeders/__tests__/zhishuSidebarShortcutSeeder.test.ts
           src/main/services/webSearch/providers/__tests__/ZhishuProvider.test.ts
+          src/main/features/apiGateway/__tests__/proxyStream.stream.test.ts
+          src/renderer/utils/__tests__/errorClassifier.test.ts
 
       - name: Type check and build JS bundle
         run: pnpm run build
