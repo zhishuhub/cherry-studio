@@ -15,11 +15,13 @@ import { useComposerToolDispatch, useComposerToolState } from '@renderer/compone
 import HorizontalScrollContainer from '@renderer/components/HorizontalScrollContainer'
 import ImageViewer from '@renderer/components/ImageViewer'
 import { toComposerAttachments } from '@renderer/utils/message/composerAttachment'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { type AbsoluteFilePath, FILE_TYPE } from '@shared/types/file'
 import { toSafeFileUrl } from '@shared/utils/file'
 import { isHttpUrl } from '@shared/utils/url'
 
 import { downloadImages } from '../utils/downloadImages'
+import { ZhishuMaskControls, ZhishuMaskOverlay } from './ZhishuMaskControls'
 
 function imagePreviewUrl(path: AbsoluteFilePath, ext: string): string {
   return toSafeFileUrl(path, ext.replace(/^\./, '').toLowerCase() || null)
@@ -178,6 +180,7 @@ export const PaintingImageAddButton: FC = () => {
 export interface PaintingImageGalleryProps {
   maskEditable?: boolean
   hasMask?: boolean
+  maskDataUrl?: string
   onEditMask?: () => void
   onClearMask?: () => void
 }
@@ -190,6 +193,7 @@ export interface PaintingImageGalleryProps {
 export const PaintingImageGallery: FC<PaintingImageGalleryProps> = ({
   maskEditable = false,
   hasMask = false,
+  maskDataUrl,
   onEditMask,
   onClearMask
 }) => {
@@ -267,6 +271,7 @@ export const PaintingImageGallery: FC<PaintingImageGalleryProps> = ({
                   toolbarActions: isMaskBase ? baseMaskToolbarActions : undefined
                 }}
               />
+              {isMaskBase && maskDataUrl && isZhishuManaged() && <ZhishuMaskOverlay maskDataUrl={maskDataUrl} />}
               {isMaskBase && hasMask && (
                 <span
                   aria-label={t('paintings.mask.active')}
@@ -290,6 +295,9 @@ export const PaintingImageGallery: FC<PaintingImageGalleryProps> = ({
             </span>
           )
         })}
+        {isZhishuManaged() && maskEditable && onEditMask && (
+          <ZhishuMaskControls hasMask={hasMask} onEdit={onEditMask} onClear={onClearMask} />
+        )}
       </HorizontalScrollContainer>
     </div>
   )

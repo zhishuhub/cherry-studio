@@ -159,6 +159,7 @@ import { withMaskedGoogleInlineLimit } from './utils/maskedGoogleInlineLimit'
 import { normalizeImageEditInputs } from './utils/normalizeImageEditInputs'
 import { routeToEndpoint } from './utils/provider'
 import { createAiUsageCaptureContext, resolveUsageFreeQuota } from './utils/usageCapture'
+import { toMarkedEdit } from './utils/zhishuMarkedEdit'
 
 const logger = loggerService.withContext('AiService')
 
@@ -1622,14 +1623,19 @@ export class AiService extends BaseService {
     if (isNanoBanana3Upscale && isEffectiveNanoBanana3Upscale8k(callProviderOptions, primaryOptionsKey)) {
       await assertNanoBanana3Upscale8kInputSizes(request.inputImages, signal)
     }
-    const inputImages =
+    let inputImages =
       normalizedInputImages ??
       (request.inputImages
         ? await normalizeImageEditInputs(request.inputImages, signal, flattenBaseImageAlpha)
         : undefined)
-    const promptParam = inputImages
-      ? { text: request.prompt, images: inputImages, ...(request.mask && { mask: request.mask }) }
-      : request.prompt
+    let { mask, prompt } = request
+    if (mask && inputImages?.length && isZhishuManaged() && provider.id === ZHISHU_PROVIDER_ID) {
+      const marked = await toMarkedEdit(prompt, inputImages, mask)
+      prompt = marked.prompt
+      inputImages = marked.images
+      mask = undefined
+    }
+    const promptParam = inputImages ? { text: prompt, images: inputImages, ...(mask && { mask }) } : prompt
     const callPrompt = isNanoBanana3Upscale
       ? typeof promptParam === 'string'
         ? ''

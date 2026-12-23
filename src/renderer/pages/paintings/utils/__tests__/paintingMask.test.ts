@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { ENDPOINT_TYPE } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
@@ -19,6 +19,15 @@ function provider(overrides: Partial<Provider> = {}): Provider {
 }
 
 describe('supportsMaskedEditing', () => {
+  it('offers painted edits for GPT image models, not Gemini, in the Zhishu build', () => {
+    vi.stubGlobal('__ZHISHU_MANAGED__', true)
+    const site = provider({ id: 'zhishu' })
+    expect(supportsMaskedEditing('gpt-image-2.6', site)).toBe(true)
+    expect(supportsMaskedEditing('gemini-nano-banana-3', site)).toBe(false)
+    vi.stubGlobal('__ZHISHU_MANAGED__', false)
+    expect(supportsMaskedEditing('gpt-image-2.6', site)).toBe(false)
+  })
+
   it('accepts Nano Banana 3 in every id spelling while the provider is unresolved', () => {
     expect(supportsMaskedEditing('gemini-nano-banana-3')).toBe(true)
     expect(supportsMaskedEditing('google/gemini-nano-banana-3')).toBe(true)

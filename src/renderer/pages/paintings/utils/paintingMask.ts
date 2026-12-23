@@ -1,6 +1,11 @@
 import type { Model } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
 
+import { isZhishuPainting } from './zhishuPainting'
+
+/** Models tried with the red-marked copy a painted edit is sent as (main process `zhishuMarkedEdit`). */
+const ZHISHU_MASKED_EDITING_MODEL = /^gpt-image-/i
+
 const MASKED_EDITING_MODEL = /^(?:google\/|models\/)?gemini-nano-banana-3(?:$|-)/i
 
 /**
@@ -28,9 +33,10 @@ function resolveImageAdapterFamily(
  */
 export function supportsMaskedEditing(
   modelId: string | undefined,
-  provider?: Pick<Provider, 'defaultChatEndpoint' | 'endpointConfigs'>,
+  provider?: Pick<Provider, 'defaultChatEndpoint' | 'endpointConfigs'> & { id?: string },
   model?: Pick<Model, 'endpointTypes'>
 ): boolean {
+  if (isZhishuPainting(provider?.id)) return !!modelId && ZHISHU_MASKED_EDITING_MODEL.test(modelId)
   if (!modelId || !MASKED_EDITING_MODEL.test(modelId)) return false
   const adapterFamily = resolveImageAdapterFamily(provider, model)
   return !adapterFamily || !MASK_REJECTING_ADAPTER_FAMILIES.has(adapterFamily)

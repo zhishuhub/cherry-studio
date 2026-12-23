@@ -367,8 +367,7 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
   const maskBaseUrl = firstImage?.path
     ? toSafeFileUrl(firstImage.path, firstImage.ext.replace(/^\./, '').toLowerCase() || null)
     : undefined
-  // The site does not forward a mask: the edit would ignore the painted area and still be charged.
-  const maskSupported = !isZhishuPainting(painting.providerId) && supportsMaskedEditing(painting.model, provider, model)
+  const maskSupported = supportsMaskedEditing(painting.model, provider, model)
   const maskEditable = !upscaleActive && !!maskBaseUrl && maskSupported
   const hasMask = !!painting.maskDataUrl
   const isSvgOutput =
@@ -439,6 +438,7 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
             <PaintingImageGallery
               maskEditable={maskEditable}
               hasMask={hasMask}
+              maskDataUrl={painting.maskDataUrl}
               onEditMask={() => setMaskEditorOpen(true)}
               onClearMask={() => onConfigChange({ maskDataUrl: undefined })}
             />

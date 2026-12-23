@@ -133,6 +133,8 @@ jobs:
           src/renderer/components/chat/messages/blocks/__tests__/PlaceholderBlock.zhishu.test.tsx
           src/main/ai/messages/__tests__/fileProcessor.test.ts
           src/main/ai/messages/__tests__/zhishuImageShrink.test.ts
+          src/main/ai/utils/__tests__/zhishuMarkedEdit.test.ts
+          src/renderer/pages/paintings/utils/__tests__/paintingMask.test.ts
           src/main/data/db/seeding/seeders/__tests__/zhishuSidebarShortcutSeeder.test.ts
           src/main/services/webSearch/providers/__tests__/ZhishuProvider.test.ts
           src/main/services/zhishu/__tests__/ZhishuAccountService.setupGift.test.ts
