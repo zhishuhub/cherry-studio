@@ -14,6 +14,7 @@ import { getPathFromEnvironment, getShellEnv } from '@main/utils/shellEnv'
 import { buildAgentSessionTopicId } from '@shared/ai/agentSessionTopic'
 import { normalizePiDisabledToolId } from '@shared/ai/piBuiltinTools'
 import { getSessionWorkingDirectory } from '@shared/data/api/schemas/agentSessions'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { isUniqueModelId } from '@shared/data/types/model'
 import { formatGatewayModelId } from '@shared/utils/apiGateway'
 import { getRawModelId } from '@shared/utils/model'
@@ -51,8 +52,12 @@ export async function prepareDurableDesktop(
   const cwd = getSessionWorkingDirectory(session)
   await prepareAgentSessionWorkspaceDirectory(session)
   let permissionMode = input.permissionModeOverride ?? agent.configuration?.permission_mode ?? 'default'
+  const shellPath = process.platform === 'win32' ? (autoDiscoverGitBash() ?? undefined) : undefined
+  // Zhishu: without Git Bash every bash call on Windows only answers "No bash shell found", and models keep
+  // retrying it instead of switching; PowerShell is the shell there.
+  const withoutBash = isZhishuManaged() && process.platform === 'win32' && !shellPath
   const disabledNames = (owner: typeof agent) => {
-    const configured = owner.disabledTools ?? []
+    const configured = [...(owner.disabledTools ?? []), ...(withoutBash ? ['bash'] : [])]
     return resolveAgentCapabilities(owner).hostTools?.doctor
       ? [...configured, 'bash', 'powershell', ...Object.keys(terminalToolSchemas)]
       : configured
@@ -310,7 +315,7 @@ export async function prepareDurableDesktop(
       .filter((tool) => isDisabled(tool.name))
     const environment = new NodeExecutionEnv({
       cwd,
-      shellPath: process.platform === 'win32' ? (autoDiscoverGitBash() ?? undefined) : undefined,
+      shellPath,
       // Per-call PATH overrides the SDK's inherited environment. Merge the complete PATH here.
       shellEnv
     })

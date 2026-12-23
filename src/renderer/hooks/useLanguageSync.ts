@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 
 import { usePreference } from '@data/hooks/usePreference'
 import i18n from '@renderer/i18n/resolver'
+import { isZhishuManaged, toZhishuLanguage } from '@shared/data/presets/zhishu'
 import { defaultLanguage } from '@shared/utils/languages'
 
 /**
@@ -18,6 +19,7 @@ export function useLanguageSync(): void {
   const [language] = usePreference('app.language')
 
   useEffect(() => {
-    void i18n.changeLanguage(language || navigator.language || defaultLanguage)
+    const next = language || navigator.language || defaultLanguage
+    void i18n.changeLanguage(isZhishuManaged() ? toZhishuLanguage(next) : next)
   }, [language])
 }

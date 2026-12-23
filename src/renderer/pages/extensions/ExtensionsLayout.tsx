@@ -21,8 +21,10 @@ import useMacTransparentWindow from '@renderer/hooks/useMacTransparentWindow'
 import { SkillLauncherProvider } from '@renderer/hooks/useSkillLauncher'
 import { openExternalWebsite } from '@renderer/services/website'
 import { cn } from '@renderer/utils/style'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { ExtensionsSettingsPopover } from './ExtensionsSettingsPopover'
+import { ZhishuExtensionsView } from './ZhishuExtensionsView'
 
 function ExtensionsShell() {
   const { t } = useTranslation()
@@ -47,6 +49,8 @@ function ExtensionsShell() {
     event.stopPropagation()
     void openExternalWebsite(anchor.href)
   }
+
+  if (isZhishuManaged()) return <ZhishuExtensionsView onLinkClick={openExternalLink} />
 
   const openRecent = (item: RecentExtensionItem) => {
     if (item.kind === 'plugin') {

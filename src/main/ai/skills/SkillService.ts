@@ -23,6 +23,7 @@ import { getShellEnv } from '@main/utils/shellEnv'
 import { SkillRemoteUpdateError } from '@main/utils/skillErrors'
 import { normalizeFolderKey, resolvePluginSkillFolderName, sanitizeFolderName } from '@main/utils/skillNaming'
 import type { InstalledSkill, ListSkillsQuery } from '@shared/data/api/schemas/skills'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { IpcError, IpcErrorCode } from '@shared/ipc/errors/IpcError'
 import { skillErrorCodes } from '@shared/ipc/errors/skill'
 import type { SkillCatalogEntry } from '@shared/types/skill'
@@ -137,7 +138,7 @@ export class SkillService {
     return { ...skill, isEnabled: skill.isGlobalEnabled && options.isEnabled }
   }
 
-  /** Enable a skill across every existing agent. Used when a new builtin skill is installed. */
+  /** Enable a skill across every existing agent. Used in Zhishu builds when a skill-square skill is installed. */
   enableForAllAgents(skillId: string): void {
     const agentIds = agentGlobalSkillService.upsertJoinForAllAgents(skillId, true)
 
@@ -1780,6 +1781,8 @@ export class SkillService {
     appVersion: string,
     namespace: string | null = null
   ): Promise<boolean> {
+    // The Zhishu build hides the knowledge base, so the skill that teaches it is not installed.
+    if (isZhishuManaged() && folderName === 'cherry-knowledge-base') return false
     return this.mutationLock.runExclusive(async () => {
       const existing = this.findCatalogSkillCaseInsensitive(folderName)
       if (existing && existing.source !== 'builtin') {

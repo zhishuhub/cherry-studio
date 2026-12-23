@@ -10,6 +10,7 @@ import {
   scopeToMainIntegration
 } from '@sentry/electron/renderer'
 
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { hasReportingOwner, isCancellation } from '@shared/utils/errorReporting'
 import { getSentryBuildContext, getSentryLogContext, sanitizeSentryEvent } from '@shared/utils/sentry'
 
@@ -22,7 +23,7 @@ import { loggerService, resolveWindowSourceFromMeta } from './LoggerService'
  * a window opened with its own `partition` would silently report nothing.
  */
 export function initSentry(): void {
-  if (import.meta.env.DEV) return
+  if (import.meta.env.DEV || isZhishuManaged()) return
   const version =
     typeof __APP_RELEASE_VERSION__ === 'string' && __APP_RELEASE_VERSION__ ? __APP_RELEASE_VERSION__ : '0.0.0'
   const buildContext = getSentryBuildContext(name, version, __APP_EDITION__)

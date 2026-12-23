@@ -32,6 +32,7 @@ import { ipcApi } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
 import { resolveSkillGlobalToggleDisabledReason } from '@renderer/utils/skillGlobalToggle'
 import { cn } from '@renderer/utils/style'
+import { isZhishuManaged, zhishuSkillText } from '@shared/data/presets/zhishu'
 import { IpcError } from '@shared/ipc/errors/IpcError'
 import { skillErrorCodes } from '@shared/ipc/errors/skill'
 import type { SkillRemoteUpdateCheck } from '@shared/types/skill'
@@ -42,7 +43,7 @@ import { SkillFileBrowser, type SkillFileBrowserHandles } from './SkillFileBrows
 const logger = loggerService.withContext('SkillDetails')
 
 export function SkillDetails({ skillId }: { skillId: string }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const launchSkill = useSkillLauncher()
   const extensionsCtx = useOptionalExtensionsContext()
@@ -72,6 +73,8 @@ export function SkillDetails({ skillId }: { skillId: string }) {
       }
     : undefined
   const isPluginManaged = Boolean(skill && isPluginManagedSkill(skill, ownershipContext))
+  // The Zhishu build has no plugin page to send the user to.
+  const managedInPlugins = isPluginManaged && !isZhishuManaged()
   const effectiveSkillSource = skill ? resolveEffectiveSkillSource(skill, ownershipContext) : undefined
   const toggleDisabledReason = resolveSkillGlobalToggleDisabledReason(skill, extensionsCtx, t)
 
@@ -212,7 +215,8 @@ export function SkillDetails({ skillId }: { skillId: string }) {
     )
   }
 
-  const descriptionText = skill.description || t('library.skill_detail.no_description')
+  const shown = zhishuSkillText(skill, i18n.language)
+  const descriptionText = shown.description || t('library.skill_detail.no_description')
 
   return (
     <SettingsContentBody
@@ -233,7 +237,7 @@ export function SkillDetails({ skillId }: { skillId: string }) {
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <h1 className="truncate font-semibold text-[22px] text-foreground leading-7 tracking-tight">
-                  {skill.name}
+                  {shown.name}
                 </h1>
                 {skill.version && skill.version !== '0.0.0' ? (
                   <span className="shrink-0 text-muted-foreground text-xs tabular-nums">{skill.version}</span>
@@ -284,7 +288,7 @@ export function SkillDetails({ skillId }: { skillId: string }) {
                   <FolderOpen size={14} />
                   {t('library.skill_detail.open_folder')}
                 </DropdownMenuItem>
-                {skill.source === 'marketplace' ? (
+                {skill.source === 'marketplace' || (isZhishuManaged() && skill.sourceUrl?.startsWith('https:')) ? (
                   <DropdownMenuItem
                     disabled={checkingRemote || applyingRemote}
                     onSelect={() => void checkRemoteUpdate()}>
@@ -313,8 +317,8 @@ export function SkillDetails({ skillId }: { skillId: string }) {
                 {!appExternalExportEnabled && (
                   <SettingDescription>{t('settings.skills.externalExportOverridden')}</SettingDescription>
                 )}
-                <DropdownMenuSeparator />
-                {isPluginManaged ? (
+                {(managedInPlugins || !isPluginManaged) && <DropdownMenuSeparator />}
+                {managedInPlugins ? (
                   <DropdownMenuItem
                     onSelect={() =>
                       void navigate(
@@ -326,7 +330,7 @@ export function SkillDetails({ skillId }: { skillId: string }) {
                     <ExternalLink size={14} />
                     {t('settings.skills.manageInPlugins')}
                   </DropdownMenuItem>
-                ) : (
+                ) : isPluginManaged ? null : (
                   <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)}>
                     <Trash2 size={14} />
                     {t('library.action.uninstall')}

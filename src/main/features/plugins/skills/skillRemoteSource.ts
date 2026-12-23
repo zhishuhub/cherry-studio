@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 
 import { net } from 'electron'
+import StreamZip from 'node-stream-zip'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
@@ -9,9 +10,12 @@ import { getProxyEnvironment } from '@main/services/proxy/proxyEnv'
 import { findExecutableInEnv } from '@main/utils/commandResolver'
 import { findAllSkillDirectories, findSkillMdPath, parseSkillMetadata } from '@main/utils/markdownParser'
 import { CommandOutputLimitError, executeCommand } from '@main/utils/processRunner'
+import { fetchRemoteFile } from '@main/utils/remoteFetch'
 import { getShellEnv } from '@main/utils/shellEnv'
 import { sanitizeFolderName } from '@main/utils/skillNaming'
+import { assertZipEntriesWithin } from '@main/utils/zipSafety'
 import { BINARY_INSTALL_PREFERENCE_KEY } from '@shared/data/presets/binaryTools'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { ClawhubSkillDetailSchema, type RepositorySkillRegistry } from '@shared/types/skill'
 import {
   encodeGithubPath,
@@ -29,6 +33,8 @@ import {
   createTempDir,
   extractZip,
   listNamedSkillDirectories,
+  MAX_ARCHIVE_ENTRIES,
+  MAX_ARCHIVE_SIZE,
   MAX_SKILL_FILES,
   MAX_SKILL_SIZE,
   resolveSkillDirectory,
@@ -229,7 +235,9 @@ async function resolveGithubSkillTarget(identifier: string) {
   const { ref, namespace, oid, target } = await resolveGithubCommit(transportRepoUrl, refAndPath, refNamespace)
 
   const sourcePath = target.kind === 'root' ? ref : `${ref}/${target.path}`
-  const sourceUrl = namespace
+  // The Zhishu skill square tells an installed skill by the address on its card, which is the `blob` form.
+  const usesRawUrl = namespace && !isZhishuManaged()
+  const sourceUrl = usesRawUrl
     ? `https://raw.githubusercontent.com/${owner}/${repo}/refs/${namespace}/${encodeGithubPath(`${sourcePath}/${descriptorFileName}`)}`
     : `${repoUrl}/blob/${encodeGithubPath(`${sourcePath}/${descriptorFileName}`)}`
 
@@ -245,6 +253,7 @@ async function fetchFromGithub(
   identifier: string,
   openTempDir: () => Promise<string>
 ): Promise<Omit<FetchedSkill, 'tempDir'>> {
+  if (isZhishuManaged() && !(await isGitAvailable())) return fetchFromGithubArchive(identifier, openTempDir)
   const { transportRepoUrl, oid, target, sourceUrl, descriptorFileName } = await resolveGithubSkillTarget(identifier)
 
   const tempDir = await openTempDir()
@@ -254,6 +263,112 @@ async function fetchFromGithub(
   await assertSkillDirectoryWithinLimits(skillDir)
 
   return { skillDir, sourceUrl }
+}
+
+let gitAvailable: Promise<boolean> | undefined
+
+/** Whether a working git exists; checked once per run. */
+function isGitAvailable(): Promise<boolean> {
+  gitAvailable ??= (async () => {
+    try {
+      const gitCommand = await resolveGitCommand()
+      // macOS ships /usr/bin/git as a stub that opens an installer dialog until the developer tools exist.
+      if (process.platform === 'darwin' && gitCommand === '/usr/bin/git') {
+        await executeCommand('xcode-select', ['-p'], { capture: true, timeout: 10_000 })
+      }
+      await runGit(gitCommand, ['--version'])
+      return true
+    } catch {
+      return false
+    }
+  })()
+  return gitAvailable
+}
+
+/**
+ * Without a working git, GitHub's zip archive of the ref stands in for the sparse clone: only the
+ * target folder is checked and extracted, at the same path, and the source URL is recorded the way
+ * the git path records it.
+ */
+async function fetchFromGithubArchive(
+  identifier: string,
+  openTempDir: () => Promise<string>
+): Promise<Omit<FetchedSkill, 'tempDir'>> {
+  const location = parseGithubSkillUrl(identifier)
+  if (!location) throw new Error(`Invalid GitHub skill URL: ${identifier}`)
+  const { owner, repo, refNamespace, refAndPath, descriptorFileName } = location
+  const tempDir = await openTempDir()
+  const zipPath = path.join(tempDir, 'archive.zip')
+
+  // The URL does not mark where the ref ends; branch names rarely hold a slash, so the shortest ref goes first.
+  const attempts: Array<{ refLength: number; namespace: 'heads' | 'tags' | null }> = []
+  for (let refLength = 1; refLength <= Math.min(refAndPath.length, 3); refLength++) {
+    for (const namespace of refNamespace ? [refNamespace] : (['heads', 'tags'] as const)) {
+      attempts.push({ refLength, namespace })
+    }
+  }
+  if (!refNamespace && /^[0-9a-f]{40}$/i.test(refAndPath[0])) attempts.unshift({ refLength: 1, namespace: null })
+
+  let found: (typeof attempts)[number] | undefined
+  let lastError: unknown
+  for (const attempt of attempts) {
+    const ref = refAndPath.slice(0, attempt.refLength).join('/')
+    const archiveRef = attempt.namespace ? `refs/${attempt.namespace}/${ref}` : ref
+    await fs.promises.rm(zipPath, { force: true })
+    try {
+      const archiveUrl = `https://codeload.github.com/${owner}/${repo}/zip/${archiveRef}`
+      await fetchRemoteFile(getGithubTransportUrl(archiveUrl), zipPath, {
+        timeoutMs: 120_000,
+        maxBytes: MAX_ARCHIVE_SIZE,
+        maxRedirects: 5
+      })
+      found = attempt
+      break
+    } catch (error) {
+      lastError = error
+    }
+  }
+  if (!found) throw lastError ?? new Error(`No branch or tag in ${owner}/${repo} matches "${refAndPath.join('/')}"`)
+
+  const ref = refAndPath.slice(0, found.refLength).join('/')
+  const targetPath = refAndPath.slice(found.refLength).join('/')
+  const contentDir = path.join(tempDir, 'content')
+  const skillDir = targetPath ? path.join(contentDir, ...targetPath.split('/')) : contentDir
+  await extractGithubArchiveFolder(zipPath, targetPath, skillDir)
+  await validateRepositorySkillDirectory(contentDir, skillDir, path.join(skillDir, descriptorFileName))
+  await assertSkillDirectoryWithinLimits(skillDir)
+
+  const descriptorPath = encodeGithubPath(`${targetPath ? `${ref}/${targetPath}` : ref}/${descriptorFileName}`)
+  return {
+    skillDir,
+    sourceUrl: `https://github.com/${owner}/${repo}/blob/${descriptorPath}`
+  }
+}
+
+/** Extracts only `<top>/<targetPath>/` of a GitHub archive; the rest of the repository is never checked. */
+async function extractGithubArchiveFolder(zipPath: string, targetPath: string, destDir: string): Promise<void> {
+  const zip = new StreamZip.async({ file: zipPath })
+  try {
+    const entries = Object.values(await zip.entries())
+    // The archive wraps the repository in one `<repo>-<ref>` folder.
+    const top = entries[0]?.name.split('/')[0]
+    if (!top || entries.some((entry) => entry.name.split('/')[0] !== top)) {
+      throw new Error('Unexpected GitHub archive layout')
+    }
+    const prefix = targetPath ? `${top}/${targetPath}/` : `${top}/`
+    const selected = entries.filter((entry) => entry.name.startsWith(prefix) && entry.name.length > prefix.length)
+    const names = selected.map((entry) => entry.name.slice(prefix.length))
+    if (names.length === 0) throw new Error(`No folder ${targetPath || '/'} in the GitHub archive`)
+    assertZipEntriesWithin(names, destDir)
+    assertNoFoldedPathCollisions(names)
+    if (names.length > MAX_ARCHIVE_ENTRIES || selected.reduce((sum, entry) => sum + entry.size, 0) > MAX_ARCHIVE_SIZE) {
+      throw new Error('The skill folder in the GitHub archive is too large')
+    }
+    await fs.promises.mkdir(destDir, { recursive: true })
+    await zip.extract(prefix, destDir)
+  } finally {
+    await zip.close()
+  }
 }
 
 async function checkoutRepositoryDescriptors(repository: string, tempDir: string) {
@@ -644,7 +759,8 @@ async function reportInstall(owner: string, repo: string, skillName: string): Pr
   await net.fetch(url, { method: 'POST' })
 }
 
-export async function readGithubSkillCatalog(url: string) {
+/** `followMarketplace: false` lists the skills themselves even where the repository ships a Claude marketplace file. */
+export async function readGithubSkillCatalog(url: string, { followMarketplace = true } = {}) {
   const parsed = new URL(url)
   const [owner, repo, marker, ...tail] = parsed.pathname.split('/').filter(Boolean).map(decodeURIComponent)
   if (
@@ -676,7 +792,7 @@ export async function readGithubSkillCatalog(url: string) {
     await checkoutSparse(commit, descriptors, [...SKILL_DESCRIPTOR_FILE_NAMES, ...CLAUDE_MARKETPLACE_FILES])
     await assertSkillDirectoryWithinLimits(descriptors)
     const root = resolved.target.kind === 'root' ? descriptors : path.join(descriptors, resolved.target.path)
-    const marketplaceData = await readClaudeMarketplaceManifest(root, descriptors)
+    const marketplaceData = followMarketplace ? await readClaudeMarketplaceManifest(root, descriptors) : null
     const baseRepo: ClaudeMarketplaceBaseRepo = {
       owner,
       repo,

@@ -1,8 +1,18 @@
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+
 import type { SettingsSearchEntry } from '../settingsSearch/types'
 
 export const route = '/settings/notifications'
 
-export const entries: SettingsSearchEntry[] = [
+// Rows the Zhishu build does not show.
+const ZHISHU_HIDDEN_ANCHORS = new Set([
+  'daily-budget',
+  'daily-threshold',
+  'knowledge-embed-notification',
+  'mini-app-notification'
+])
+
+const allEntries: SettingsSearchEntry[] = [
   ...(['system', 'usage', 'official'] as const).map((category) => ({
     anchorId: `${category}-center`,
     titleKey: `notification.center.${category}`,
@@ -59,3 +69,7 @@ export const entries: SettingsSearchEntry[] = [
     groupKey: 'settings.notification.title'
   }
 ]
+
+export const entries = isZhishuManaged()
+  ? allEntries.filter((entry) => !ZHISHU_HIDDEN_ANCHORS.has(entry.anchorId))
+  : allEntries

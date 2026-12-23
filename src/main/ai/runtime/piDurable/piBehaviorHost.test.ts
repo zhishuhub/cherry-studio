@@ -1,6 +1,7 @@
 import { setupTestDatabase } from '@test-helpers/db'
-import { callKeyOf, createTestBinding, scriptedModel } from '@test-helpers/piTestSupport'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { assistantReply, callKeyOf, createTestBinding, messageText, scriptedModel } from '@test-helpers/piTestSupport'
+import { MockApplicationUtils } from '@test-mocks/main/application'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { runtimeId } from '@cherrystudio/agent-runtime'
 import { userModelTable } from '@data/db/schemas/userModel'
@@ -94,9 +95,11 @@ describe('Pi behavior host model lookup', () => {
       .run()
   })
 
-  async function createHost() {
+  afterEach(() => MockApplicationUtils.resetServices())
+
+  async function createHost(stream = scriptedModel([]).model) {
     const rootModel = modelService.list({ enabled: true }).find((model) => model.id === 'anthropic::sonnet')!
-    const binding = await createTestBinding({ stream: scriptedModel([]).model })
+    const binding = await createTestBinding({ stream })
     return createPiBehaviorHost({
       input: { sessionId: 'session', agentId: 'agent', modelId: rootModel.id },
       root: () => root,
@@ -170,6 +173,36 @@ describe('Pi behavior host model lookup', () => {
       throw new Error('Catalog should already be cached')
     }
     expect((await configureChild({ thread: child, modelKey: openRouterKey })).model.id).toBe('router::sonnet')
+  })
+
+  it('judges a goal without sending the screenshots of the conversation as base64 text', async () => {
+    MockApplicationUtils.setService('ApiGatewayService', {
+      captureAgentSessionUsage: () => ({ headers: {}, release: () => {} })
+    })
+    const { model, calls } = scriptedModel([assistantReply('{"verdict":"met","reason":"page is up"}')])
+    const { host } = await createHost(model)
+    const screenshot = { type: 'image', data: 'iVBORw0KGgo'.repeat(1000), mimeType: 'image/png' }
+    const note = { type: 'text', text: 'The page shows the new title' }
+
+    const verdict = await host.verifier.verify(
+      {
+        thread: root,
+        objective: 'Publish the page',
+        claim: { evidence: 'Screenshot taken' },
+        context: [{ role: 'toolResult', content: [note, screenshot] }]
+      },
+      new AbortController().signal
+    )
+
+    expect(verdict).toEqual({ verdict: 'met', reason: 'page is up' })
+    const sent = calls[0].messages.flatMap((message) => (message.role === 'user' ? [messageText(message)] : []))
+    expect(sent.map((text) => JSON.parse(text))).toEqual([
+      {
+        objective: 'Publish the page',
+        claim: { evidence: 'Screenshot taken' },
+        context: [{ role: 'toolResult', content: [note, '[image]'] }]
+      }
+    ])
   })
 })
 

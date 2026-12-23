@@ -37,6 +37,5 @@ fetch low-relevance URLs just because they came back.
 ## Web vs. the user's own documents
 
 If the answer should come from the user's private documents, this is the wrong domain —
-use the knowledge tools instead. Only fall back to
-web search for a *knowledge* miss when the user is fine with public sources, and say
-that's what you did.
+read the files the user points to or attaches instead. Only fall back to web search when
+the user is fine with public sources, and say that's what you did.

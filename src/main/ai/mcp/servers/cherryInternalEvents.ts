@@ -2,9 +2,10 @@ import { McpServer } from '@modelcontextprotocol/server'
 
 import { internalEventRegistry } from '@main/ai/mcp/events/internalEventRegistry'
 import { EventsServerExtension } from '@main/ai/mcp/extensions/events'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 
 export const CHERRY_INTERNAL_EVENTS_SERVER_ID = 'cherry-events'
-export const CHERRY_INTERNAL_EVENTS_SERVER_NAME = 'Cherry Studio Events'
+export const CHERRY_INTERNAL_EVENTS_SERVER_NAME = `${APP_LATIN_NAME} Events`
 export const CHERRY_INTERNAL_EVENTS_SERVER_KEY = 'cherry-events:v1'
 
 /** Shared in-process SEP-3415 event bus populated by registered Cherry subsystems. */

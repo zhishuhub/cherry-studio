@@ -5,6 +5,7 @@ import { dataApiService } from '@renderer/data/DataApiService'
 import { ipcApi } from '@renderer/ipc'
 import { AI_USAGE_RECORD_MAX_LIMIT, type AiUsageRecordListQueryParams } from '@shared/data/api/schemas/aiUsageRecords'
 import { isManagedCherryCloudModel } from '@shared/data/presets/cherryai'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import {
   type AiUsageRecordEntry,
   type AiUsageRecordEntryKind,
@@ -262,7 +263,7 @@ export async function exportUsageRecords({
 
   const timestamp = dayjs().format('YYYY-MM-DD_HHmmss')
   const isCsv = format === 'csv'
-  const fileName = `cherry-usage-${timestamp}.${isCsv ? 'csv' : 'xlsx'}`
+  const fileName = `${isZhishuManaged() ? 'zhishu' : 'cherry'}-usage-${timestamp}.${isCsv ? 'csv' : 'xlsx'}`
   const opened = await ipcApi.request('file.save_stream.open', {
     name: fileName,
     filters: [

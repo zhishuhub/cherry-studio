@@ -8,14 +8,14 @@
 
 import { defangSystemReminderTags } from '@main/ai/untrustedContent'
 import type { AgentTaskRunTrigger } from '@shared/data/api/schemas/agentTaskRuns'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 
 const ON_SCHEDULE_LINE = "Now is the scheduled time. Carry out the user's instruction directly."
 
 const OFF_SCHEDULE_LINES: Partial<Record<AgentTaskRunTrigger, string>> = {
   manual:
     "The user started this run manually just now, outside its schedule. Carry out the user's instruction for this moment; do not assume it is the scheduled time.",
-  'catch-up':
-    "This run starts late: its scheduled time passed while the computer was asleep or Cherry Studio was not running. Carry out the user's instruction for the current time; do not assume it is the scheduled time."
+  'catch-up': `This run starts late: its scheduled time passed while the computer was asleep or ${APP_LATIN_NAME} was not running. Carry out the user's instruction for the current time; do not assume it is the scheduled time.`
 }
 
 export function frameScheduledTrigger(input: {

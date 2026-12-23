@@ -32,6 +32,7 @@ import {
 import { cn } from '@renderer/utils/style'
 import type { AgentSessionEntity } from '@shared/data/api/schemas/agentSessions'
 import type { AgentWorkspaceEnvironmentEntity } from '@shared/data/api/schemas/agentWorkspaceEnvironments'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { WorkspaceEnvironmentProgress } from '@shared/ipc/schemas/agent'
 
 export type { ProvisionerInfo }
@@ -90,7 +91,11 @@ export function WorkspaceEnvironmentComposerBar({
   const workspaceId = getUserWorkspaceId(session)
   const fetchedData = useWorkspaceEnvironmentBarData(prefetchedData ? null : workspaceId)
   const resolvedData = prefetchedData ?? fetchedData
-  const { workspacePath, provisioners, environments } = resolvedData
+  const { workspacePath } = resolvedData
+  // The Zhishu build keeps only the folder picker here: no isolated copies or Git branches.
+  const zhishu = isZhishuManaged()
+  const provisioners = zhishu ? [] : resolvedData.provisioners
+  const environments = zhishu ? [] : resolvedData.environments
 
   const optionsEntry = useMemo(() => {
     void snapshot.version
@@ -106,7 +111,7 @@ export function WorkspaceEnvironmentComposerBar({
 
   const statusEntries = useMemo(() => {
     void snapshot.version
-    return registry.getExtensions(agentWorkspaceInlineStatusSlot)
+    return isZhishuManaged() ? [] : registry.getExtensions(agentWorkspaceInlineStatusSlot)
   }, [registry, snapshot.version])
 
   const hasModeChoices = provisioners.length > 0 || environments.length > 0

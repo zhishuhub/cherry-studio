@@ -933,7 +933,10 @@ export default function ComposerSurfaceRuntime({
   })
 
   const focusEditor = useCallback((position?: 'start' | 'end' | 'all' | number | boolean | null) => {
-    editorRef.current?.commands.focus(position)
+    // Called late too (after a send settles, from frame-size timers); the composer may have unmounted by then.
+    const editor = editorRef.current
+    if (!editor || editor.isDestroyed) return
+    editor.commands.focus(position)
   }, [])
   const isEditorComposing = useCallback(() => editorRef.current?.view.composing ?? false, [])
 

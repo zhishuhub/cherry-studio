@@ -1,5 +1,6 @@
 import { isNumberShortcut } from '@renderer/utils/numberShortcuts'
 import { platform } from '@renderer/utils/platform'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { SupportedPlatform } from '@shared/types/command'
 import { COMMAND_DEFINITIONS, isPlatformSupported } from '@shared/utils/command'
 
@@ -37,6 +38,8 @@ const isSearchableCommand = (definition: CommandDefinition): boolean => {
     | { editable?: boolean; supportedPlatforms?: SupportedPlatform[] }
     | undefined
   if (!keybinding || keybinding.editable === false) return false
+  // The Zhishu build has no terminal, so its shortcut list leaves this row out.
+  if (isZhishuManaged() && definition.id === 'agent.workbench.open_terminal') return false
   // Same filter the shortcut list applies at render time — unsupported
   // platforms would render no row and every jump would silently give up
   return isPlatformSupported(keybinding, currentPlatform)

@@ -32,10 +32,22 @@ import {
   UpdateAgentToolInputSchema
 } from '@main/services/plugins/builtin/workspace/agentConfigToolSchemas'
 import { isAppToolEnabled, isWorkspaceHostToolEnabled } from '@main/services/plugins/builtinAgentPlugins'
+import { zhishuAccountService } from '@main/services/zhishu/ZhishuAccountService'
 import { readTailLines } from '@main/utils/file'
 import { providerChatBaseUrl } from '@main/utils/providerEndpoint'
 import { AgentConfigToolOutputSchema, AssistantCreateToolOutputSchema } from '@shared/ai/agentConfigToolOutput'
+import { isZhishuCliTool } from '@shared/cliConfig'
 import { ThemeMode } from '@shared/data/preference/preferenceTypes'
+import { LOCAL_AGENT_PRESETS } from '@shared/data/presets/localAgents'
+import {
+  APP_DISPLAY_NAME,
+  APP_LATIN_NAME,
+  isZhishuManaged,
+  ZHISHU_LANGUAGES,
+  ZHISHU_PROVIDER_ID,
+  ZHISHU_PROVIDER_NAME,
+  ZHISHU_REPO_URL
+} from '@shared/data/presets/zhishu'
 import { parseUniqueModelId, type UniqueModelId } from '@shared/data/types/model'
 import type { DoctorRunTier } from '@shared/types/doctor'
 import { AbsoluteFilePathSchema } from '@shared/types/file'
@@ -167,7 +179,57 @@ function readProductManifest(): Record<string, unknown> {
   ) {
     throw new Error('Product manifest schema is invalid')
   }
-  return manifestRecord
+  return isZhishuManaged() ? toZhishuManifest(manifestRecord) : manifestRecord
+}
+
+/** Pages the Zhishu build hides or redirects away; the assistant neither lists nor links them. */
+const ZHISHU_HIDDEN_ROUTES = [
+  '/app/api-gateway',
+  '/app/knowledge',
+  '/app/marketplace/agents',
+  '/app/marketplace/plugins',
+  '/app/marketplace/scan',
+  '/app/marketplace/sources',
+  '/app/mini-app',
+  '/app/release-notes',
+  '/settings/api-gateway',
+  '/settings/plugins',
+  '/settings/subscription'
+]
+
+function isZhishuHiddenRoute(route: unknown): boolean {
+  return (
+    typeof route === 'string' &&
+    ZHISHU_HIDDEN_ROUTES.some((hidden) => route === hidden || route.startsWith(`${hidden}/`))
+  )
+}
+
+type ManifestSections = {
+  package: Record<string, unknown>
+  routes?: { primary?: { path?: unknown }[]; all?: unknown[] }
+  locales?: { value: string }[]
+  agents?: { codeCli?: Record<string, unknown> }
+  features?: Record<string, unknown>
+}
+
+/** The bundled manifest describes upstream Cherry Studio; the Zhishu build reports only what it ships. */
+function toZhishuManifest(manifest: Record<string, unknown>): Record<string, unknown> {
+  const { package: packageInfo, routes, locales, agents, features } = manifest as ManifestSections
+  const codeCliTools = LOCAL_AGENT_PRESETS.filter((preset) => !preset.retired && isZhishuCliTool(preset.id))
+  return {
+    ...manifest,
+    // The homepage is the account's own site: one app serves several sites.
+    package: { ...packageInfo, name: APP_DISPLAY_NAME, homepage: zhishuAccountService.ownSite() ?? ZHISHU_REPO_URL },
+    routes: {
+      ...routes,
+      primary: routes?.primary?.filter((entry) => !isZhishuHiddenRoute(entry.path)),
+      all: routes?.all?.filter((route) => !isZhishuHiddenRoute(route))
+    },
+    providers: { count: 1, entries: [{ id: ZHISHU_PROVIDER_ID, name: ZHISHU_PROVIDER_NAME }] },
+    locales: locales?.filter((locale) => ZHISHU_LANGUAGES.includes(locale.value)),
+    agents: { ...agents, codeCli: { ...agents?.codeCli, tools: codeCliTools.map((preset) => preset.name) } },
+    features: Object.fromEntries(Object.entries(features ?? {}).filter(([key]) => key !== 'knowledge'))
+  }
 }
 
 function getManifestNavigationRoutes(manifest: Record<string, unknown>): string[] {
@@ -639,9 +701,8 @@ const ASSISTANT_TOOLS: Record<AssistantToolName, (server: McpServer, defaultMode
     server.registerTool(
       'navigate',
       {
-        title: 'Navigate in Cherry Studio',
-        description:
-          'Create a clickable link to a Cherry Studio route from product_info. Prefer it over written UI steps.',
+        title: `Navigate in ${APP_LATIN_NAME}`,
+        description: `Create a clickable link to a ${APP_LATIN_NAME} route from product_info. Prefer it over written UI steps.`,
         inputSchema: NavigateInputSchema
       },
       async (args) => {
@@ -653,8 +714,7 @@ const ASSISTANT_TOOLS: Record<AssistantToolName, (server: McpServer, defaultMode
       'diagnose',
       {
         title: 'Run diagnostics',
-        description:
-          'Read Cherry Studio runtime state for troubleshooting: app info, providers, connectivity, logs, MCP status.',
+        description: `Read ${APP_LATIN_NAME} runtime state for troubleshooting: app info, providers, connectivity, logs, MCP status.`,
         inputSchema: DiagnoseInputSchema
       },
       async (args, ctx) => {
@@ -666,7 +726,7 @@ const ASSISTANT_TOOLS: Record<AssistantToolName, (server: McpServer, defaultMode
       'product_info',
       {
         title: 'View product information',
-        description: 'Read Cherry Studio product facts from the installed manifest. Request only the section you need.',
+        description: `Read ${APP_LATIN_NAME} product facts from the installed manifest. Request only the section you need.`,
         inputSchema: ProductInfoInputSchema
       },
       async (args) => {

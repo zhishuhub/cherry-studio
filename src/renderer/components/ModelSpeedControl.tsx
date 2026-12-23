@@ -30,6 +30,7 @@ import {
 } from '@renderer/utils/reasoning'
 import { cn } from '@renderer/utils/style'
 import { resolveSupportedReasoningEffort } from '@shared/ai/reasoning'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { Model, ReasoningSummary, ServiceTierSelection } from '@shared/data/types/model'
 
 const SUMMARY_LABEL_KEYS: Record<ReasoningSummary, string> = {
@@ -509,6 +510,7 @@ export function ModelSpeedControl({
             {!summary.supportsReasoning && !summary.supportsServiceTier && !summary.fastActive ? (
               <Zap size={12} aria-hidden className="shrink-0" />
             ) : null}
+            {summary.supportsReasoning && isZhishuManaged() && <span>{t('zhishu.effort_prefix')}</span>}
             <span>{summary.compactLabel}</span>
             {summary.fastActive ? (
               <Zap
@@ -529,6 +531,7 @@ export function ModelSpeedControl({
             className={cn(SPEED_TRIGGER_CLASS, 'dark:text-foreground')}
             aria-label={t('agent.speed.title')}>
             <Gauge size={14} className="shrink-0" />
+            {summary.supportsReasoning && isZhishuManaged() && <span>{t('zhishu.effort_prefix')}</span>}
             <span>{summary.label}</span>
             <ChevronDown size={13} className="shrink-0" />
           </Button>
@@ -609,6 +612,7 @@ export function ReasoningEffortControl({
             data-testid="reasoning-effort-trigger"
             className={SPEED_TRIGGER_CLASS}
             aria-label={t('agent.speed.title')}>
+            {isZhishuManaged() && <span>{t('zhishu.effort_prefix')}</span>}
             <span>{effortLabel}</span>
             <ChevronDown size={12} aria-hidden className="shrink-0" />
           </Button>
@@ -620,6 +624,7 @@ export function ReasoningEffortControl({
             className={SPEED_TRIGGER_CLASS}
             aria-label={t('agent.speed.title')}>
             <Gauge size={14} className="shrink-0" />
+            {isZhishuManaged() && <span>{t('zhishu.effort_prefix')}</span>}
             <span>{effortLabel}</span>
             <ChevronDown size={13} className="shrink-0" />
           </Button>

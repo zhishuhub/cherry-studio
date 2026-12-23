@@ -12,11 +12,13 @@ import type { CherryInProviderSettings } from '@cherrystudio/ai-sdk-provider'
 import { providerService, type ResolvedProviderApiKey } from '@main/data/services/ProviderService'
 import { t } from '@main/i18n'
 import { copilotService } from '@main/services/CopilotService'
+import { zhishuAccountService } from '@main/services/zhishu/ZhishuAccountService'
 import { mergeHeaders } from '@main/utils/http'
 import { CHERRYAI_PROVIDER_ID, isManagedCherryCloudModel } from '@shared/data/presets/cherryai'
 import { OPENAI_CODEX_PROVIDER_ID } from '@shared/data/presets/codex'
 import { GROK_CLI_PROVIDER_ID } from '@shared/data/presets/grokCli'
 import { LOCAL_EMBEDDING_PROVIDER_ID } from '@shared/data/presets/localEmbedding'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import type { EndpointType, Model } from '@shared/data/types/model'
 import { ENDPOINT_TYPE } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
@@ -478,8 +480,10 @@ export async function resolveProviderAiSdkConfig(
   }
 
   const { config } = resolved
+  const defaultFetch =
+    isZhishuManaged() && provider.id === ZHISHU_PROVIDER_ID ? zhishuAccountService.watchFetch(customFetch) : customFetch
   // Preserve provider-specific wrappers and the one-shot reasoning fallback (#24593).
-  const baseFetch = withReasoningParamFallback(config.providerSettings.fetch ?? customFetch)
+  const baseFetch = withReasoningParamFallback(config.providerSettings.fetch ?? defaultFetch)
   // Other adapters can silently finish empty streams after removing heartbeats.
   const isOpenAICompatibleChat =
     config.providerId === 'openai-compatible' &&

@@ -45,6 +45,7 @@ import {
   hasTextParts,
   hasTranslationParts
 } from '@renderer/utils/message/partsHelpers'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { CherryMessagePart } from '@shared/data/types/message'
 import type { TranslateLanguage } from '@shared/data/types/translate'
 
@@ -640,7 +641,8 @@ const items: ActionDescriptor<MessageMenuState>[] = [
         commandId: 'message.saveKnowledge',
         label: ({ t }) => t('chat.save.knowledge.title'),
         order: 30,
-        availability: ({ has }) => has('saveToKnowledge')
+        // The Zhishu build hides the knowledge base.
+        availability: ({ has }) => has('saveToKnowledge') && !isZhishuManaged()
       }
     ]
   },

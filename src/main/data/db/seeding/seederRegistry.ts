@@ -26,6 +26,9 @@ import { SelectionActionItemsUpgradeSeeder } from './seeders/selectionActionItem
 import { SidebarShortcutMigrationSeeder } from './seeders/sidebarShortcutMigrationSeeder'
 import { TranslateLanguageSeeder } from './seeders/translateLanguageSeeder'
 import { WebSearchPreferenceUpgradeSeeder } from './seeders/WebSearchPreferenceUpgradeSeeder'
+import { ZhishuExportMenuSeeder } from './seeders/zhishuExportMenuSeeder'
+import { ZhishuGatewayPortSeeder } from './seeders/zhishuGatewayPortSeeder'
+import { ZhishuSidebarShortcutSeeder } from './seeders/zhishuSidebarShortcutSeeder'
 
 /**
  * All seeders in execution order.
@@ -60,6 +63,10 @@ export const seeders: ISeeder[] = [
   new ConversationListSortSeeder(),
   new PreferenceSeeder(),
   new PhoneRemoteShortcutRemovalSeeder(),
+  // After PreferenceSeeder so a fresh install already has the defaults to rewrite.
+  new ZhishuSidebarShortcutSeeder(),
+  new ZhishuExportMenuSeeder(),
+  new ZhishuGatewayPortSeeder(),
   new TranslateLanguageSeeder(),
   new LocalModelSeeder(),
   new MiniAppSeeder(),

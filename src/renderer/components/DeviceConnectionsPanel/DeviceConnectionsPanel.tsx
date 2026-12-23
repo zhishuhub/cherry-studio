@@ -54,6 +54,7 @@ import { toast } from '@renderer/services/toast'
 import { getErrorMessage } from '@renderer/utils/error'
 import { isMac } from '@renderer/utils/platform'
 import { cn } from '@renderer/utils/style'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { OutputFor } from '@shared/ipc/types'
 import { isOfficialRelayOrigin } from '@shared/utils/officialRelay'
 
@@ -178,8 +179,10 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
   const [isEditingEndpoint, setIsEditingEndpoint] = useState(false)
   const addressSelector = useRef<HTMLButtonElement>(null)
   const [customPath, setCustomPath] = useState<'lan' | 'relay'>()
-  const path: PairingPath =
+  // The Zhishu build pairs over the local network only: upstream's relay needs a Cherry account and plan.
+  const relayPath: PairingPath =
     mode === 'official' || (mode !== 'custom' && !origin) ? 'official' : (customPath ?? (origin ? 'relay' : 'lan'))
+  const path: PairingPath = isZhishuManaged() ? 'lan' : relayPath
   const isPathReady =
     path === 'lan'
       ? isDirectReady
@@ -212,6 +215,7 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
   const isPersistedCustomRelay = mode === 'custom' || (mode === 'auto' && !!origin)
   const persistedRelayPath: 'official' | 'relay' = isPersistedCustomRelay ? 'relay' : 'official'
   const isRelayReady = !!(
+    !isZhishuManaged() &&
     isRelayEnabled &&
     relay?.status === 'connected' &&
     readyRelay &&
@@ -370,6 +374,12 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
     setIsUpdatingLan(true)
     try {
       if (enabled && !isGatewayAvailable && !(await startApiGateway())) return
+      if (!enabled && isZhishuManaged()) {
+        // The Zhishu build has no gateway page, so turning access off also stops the gateway.
+        const result = await ipcApi.request('api_gateway.stop')
+        if (!result.success) throw new Error(result.error)
+        return
+      }
       await ipcApi.request('api_gateway.lan.set_enabled', { enabled })
     } catch (error) {
       toast.error(t('deviceConnections.lan.error', { message: getErrorMessage(error) }))
@@ -1046,7 +1056,9 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
         description={
           revokeTarget?.retired
             ? t('deviceConnections.devices.deleteRetired', { name: revokeTarget.name })
-            : revokeTarget?.name
+            : revokeTarget && isZhishuManaged()
+              ? t('zhishu.phone.revoke_hint', { name: revokeTarget.name })
+              : revokeTarget?.name
         }
         cancelText={t('common.cancel')}
         confirmText={removalLabel}

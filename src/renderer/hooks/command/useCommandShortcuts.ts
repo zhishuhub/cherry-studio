@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useMultiplePreferences } from '@data/hooks/usePreference'
 import { platform } from '@renderer/utils/platform'
 import type { PreferenceShortcutType } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { CommandShortcutPreferenceKey, SupportedPlatform } from '@shared/types/command'
 import type { ResolvedShortcut } from '@shared/types/shortcut'
 import {
@@ -122,6 +123,11 @@ export const useCommandShortcuts = () => {
       REGISTERED_KEYBINDINGS.flatMap((rule): ShortcutListItem[] => {
         const command = findCommandDefinition(rule.command)
         if (!command) {
+          return []
+        }
+
+        // The Zhishu workbench offers no terminal, so this shortcut would do nothing.
+        if (isZhishuManaged() && rule.command === 'agent.workbench.open_terminal') {
           return []
         }
 

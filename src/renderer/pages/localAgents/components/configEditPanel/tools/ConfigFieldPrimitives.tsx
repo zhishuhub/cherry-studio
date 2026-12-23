@@ -20,23 +20,22 @@ export interface ConfigSelectOption {
 
 const UNSET_SELECT_VALUE = '__cherry_unset__'
 
-export function ConfigSelectField({
-  label,
-  value,
-  placeholder,
-  options,
-  unsetLabel,
-  onChange,
-  className
-}: {
-  label: string
+/** Keeps a saved value pickable (and shown) when the option list lacks it: a select renders blank otherwise. */
+export function withCurrentOption(options: ConfigSelectOption[], value: string | undefined): ConfigSelectOption[] {
+  return value && !options.some((option) => option.value === value) ? [{ value, label: value }, ...options] : options
+}
+
+interface ConfigSelectProps {
+  ariaLabel: string
   value?: string
   placeholder?: string
   options: ConfigSelectOption[]
   unsetLabel?: string
   onChange: (value: string | undefined) => void
-  className?: string
-}) {
+}
+
+/** The select behind `ConfigSelectField`, for places that label it themselves. */
+export function ConfigSelect({ ariaLabel, value, placeholder, options, unsetLabel, onChange }: ConfigSelectProps) {
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
@@ -57,26 +56,36 @@ export function ConfigSelectField({
   }, [open])
 
   return (
+    <Select
+      open={open}
+      onOpenChange={setOpen}
+      value={value ?? (unsetLabel ? UNSET_SELECT_VALUE : undefined)}
+      onValueChange={(nextValue) => {
+        onChange(nextValue === UNSET_SELECT_VALUE ? undefined : nextValue)
+        setOpen(false)
+      }}>
+      <SelectTrigger ref={triggerRef} size="sm" className="h-8 w-full" aria-label={ariaLabel}>
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent ref={contentRef}>
+        {selectOptions.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+export function ConfigSelectField({
+  label,
+  className,
+  ...select
+}: Omit<ConfigSelectProps, 'ariaLabel'> & { label: string; className?: string }) {
+  return (
     <Field label={label} className={cn('max-w-56 flex-none', className)}>
-      <Select
-        open={open}
-        onOpenChange={setOpen}
-        value={value ?? (unsetLabel ? UNSET_SELECT_VALUE : undefined)}
-        onValueChange={(nextValue) => {
-          onChange(nextValue === UNSET_SELECT_VALUE ? undefined : nextValue)
-          setOpen(false)
-        }}>
-        <SelectTrigger ref={triggerRef} size="sm" className="h-8 w-full" aria-label={label}>
-          <SelectValue placeholder={placeholder} />
-        </SelectTrigger>
-        <SelectContent ref={contentRef}>
-          {selectOptions.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <ConfigSelect ariaLabel={label} {...select} />
     </Field>
   )
 }

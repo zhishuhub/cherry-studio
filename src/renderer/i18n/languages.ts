@@ -1,4 +1,5 @@
 import type { LanguageVarious } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged, ZHISHU_LANGUAGES } from '@shared/data/presets/zhishu'
 import { languageNativeNameMap } from '@shared/utils/languages'
 
 /** Display order of the app's language picker. Labels come from the shared native-name map. */
@@ -27,7 +28,9 @@ export const appLanguageOptions: ReadonlyArray<{
   value: LanguageVarious
   label: string
   flag: string
-}> = APP_LANGUAGE_FLAGS.map(({ value, flag }) => ({ value, flag, label: languageNativeNameMap[value] }))
+}> = APP_LANGUAGE_FLAGS.filter(({ value }) => !isZhishuManaged() || ZHISHU_LANGUAGES.includes(value)).map(
+  ({ value, flag }) => ({ value, flag, label: languageNativeNameMap[value] })
+)
 
 export function isAppLanguage(value: string | null | undefined): value is LanguageVarious {
   return appLanguageOptions.some((option) => option.value === value)

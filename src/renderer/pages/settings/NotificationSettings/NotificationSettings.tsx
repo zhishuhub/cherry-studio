@@ -22,6 +22,7 @@ import {
 import { toast } from '@renderer/services/toast'
 import type { NotificationSource } from '@renderer/types/notification'
 import { cn } from '@renderer/utils/style'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 const logger = loggerService.withContext('NotificationSettings')
 
@@ -33,6 +34,8 @@ const NotificationSettings: FC = () => {
     official: t('notification.center.official')
   }
   const { theme } = useTheme()
+  // The Zhishu build hides the knowledge base and mini apps, so their switches would control nothing.
+  const zhishuManaged = isZhishuManaged()
 
   const [notificationSettings, setNotificationSettings] = useMultiplePreferences({
     assistant: 'app.notification.assistant.enabled',
@@ -96,7 +99,11 @@ const NotificationSettings: FC = () => {
         </SettingRow>
         <SettingDivider className={settingsFlatDividerClassName} />
       </SettingGroup>
-      <SettingGroup theme={theme} variant="plain" className={settingsFlatGroupClassName}>
+      {/* Zhishu bills money and has its own low-balance notice; a token budget set earlier can still be turned off. */}
+      <SettingGroup
+        theme={theme}
+        variant="plain"
+        className={cn(settingsFlatGroupClassName, zhishuManaged && !budgetEnabled && 'hidden')}>
         <SettingTitle role="heading" aria-level={2}>
           {t('notification.center.usage')}
         </SettingTitle>
@@ -158,7 +165,11 @@ const NotificationSettings: FC = () => {
           <SettingRowTitle>{t('settings.notification.system_popups')}</SettingRowTitle>
           <Switch
             aria-label={t('settings.notification.system_popups')}
-            checked={notificationSettings.assistant || notificationSettings.backup || notificationSettings.knowledge}
+            checked={
+              notificationSettings.assistant ||
+              notificationSettings.backup ||
+              (!zhishuManaged && notificationSettings.knowledge)
+            }
             onCheckedChange={(value) => void saveSettings({ assistant: value, backup: value, knowledge: value })}
           />
         </SettingRow>
@@ -184,15 +195,19 @@ const NotificationSettings: FC = () => {
           />
         </SettingRow>
         <SettingDivider className={settingsFlatDividerClassName} />
-        <SettingRow id="setting-notifications-knowledge-embed-notification" className="scroll-mt-6">
-          <SettingRowTitle>{t('settings.notification.knowledge_embed')}</SettingRowTitle>
-          <Switch
-            aria-label={t('settings.notification.knowledge_embed')}
-            checked={notificationSettings.knowledge}
-            onCheckedChange={(v) => handleNotificationChange('knowledge', v)}
-          />
-        </SettingRow>
-        <SettingDivider className={settingsFlatDividerClassName} />
+        {!zhishuManaged && (
+          <>
+            <SettingRow id="setting-notifications-knowledge-embed-notification" className="scroll-mt-6">
+              <SettingRowTitle>{t('settings.notification.knowledge_embed')}</SettingRowTitle>
+              <Switch
+                aria-label={t('settings.notification.knowledge_embed')}
+                checked={notificationSettings.knowledge}
+                onCheckedChange={(v) => handleNotificationChange('knowledge', v)}
+              />
+            </SettingRow>
+            <SettingDivider className={settingsFlatDividerClassName} />
+          </>
+        )}
         <SettingRow id="setting-notifications-usage-popups" className="scroll-mt-6">
           <SettingRowTitle>{t('settings.notification.usage_popups')}</SettingRowTitle>
           <Switch
@@ -211,15 +226,19 @@ const NotificationSettings: FC = () => {
           />
         </SettingRow>
         <SettingDivider className={settingsFlatDividerClassName} />
-        <SettingRow id="setting-notifications-mini-app-notification" className="scroll-mt-6">
-          <SettingRowTitle>{t('settings.notification.mini_app')}</SettingRowTitle>
-          <Switch
-            aria-label={t('settings.notification.mini_app')}
-            checked={notificationSettings['mini-app']}
-            onCheckedChange={(v) => handleNotificationChange('mini-app', v)}
-          />
-        </SettingRow>
-        <SettingDivider className={settingsFlatDividerClassName} />
+        {!zhishuManaged && (
+          <>
+            <SettingRow id="setting-notifications-mini-app-notification" className="scroll-mt-6">
+              <SettingRowTitle>{t('settings.notification.mini_app')}</SettingRowTitle>
+              <Switch
+                aria-label={t('settings.notification.mini_app')}
+                checked={notificationSettings['mini-app']}
+                onCheckedChange={(v) => handleNotificationChange('mini-app', v)}
+              />
+            </SettingRow>
+            <SettingDivider className={settingsFlatDividerClassName} />
+          </>
+        )}
       </SettingGroup>
     </SettingsContentColumn>
   )

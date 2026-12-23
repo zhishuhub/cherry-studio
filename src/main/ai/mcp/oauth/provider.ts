@@ -14,6 +14,7 @@ import { sanitizeUrl } from 'strict-url-sanitise'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
+import { APP_LATIN_NAME, isZhishuManaged, ZHISHU_REPO_URL } from '@shared/data/presets/zhishu'
 
 import { JsonFileStorage } from './storage'
 import type { OAuthProviderConfig, OAuthProviderOptions } from './types'
@@ -22,8 +23,8 @@ const logger = loggerService.withContext('Mcp:OAuthClientProvider')
 
 const DEFAULT_CALLBACK_PORT = 12346
 const DEFAULT_CALLBACK_PATH = '/oauth/callback'
-const DEFAULT_CLIENT_NAME = 'Cherry Studio'
-const DEFAULT_CLIENT_URI = 'https://cherryai.com'
+const DEFAULT_CLIENT_NAME = APP_LATIN_NAME
+const DEFAULT_CLIENT_URI = isZhishuManaged() ? ZHISHU_REPO_URL : 'https://cherryai.com'
 export const DEFAULT_MCP_OAUTH_REDIRECT_URL = `http://127.0.0.1:${DEFAULT_CALLBACK_PORT}${DEFAULT_CALLBACK_PATH}`
 export const DEFAULT_MCP_OAUTH_CLIENT_METADATA_URL = 'https://cherryai.com/oauth/client-metadata.json'
 export const MCP_OAUTH_CLIENT_METADATA_URL_ENV = 'CHERRY_MCP_OAUTH_CLIENT_METADATA_URL'
@@ -52,6 +53,8 @@ function resolveClientMetadataUrl(configuredUrl: string | null | undefined, redi
     }
   }
 
+  // The hosted metadata document names Cherry Studio; without it servers register the client name above instead.
+  if (isZhishuManaged()) return undefined
   return redirectUrl === DEFAULT_MCP_OAUTH_REDIRECT_URL ? DEFAULT_MCP_OAUTH_CLIENT_METADATA_URL : undefined
 }
 

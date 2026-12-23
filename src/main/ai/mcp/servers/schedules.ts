@@ -10,6 +10,7 @@ import { schedulesMcp } from '@main/services/plugins/builtin/schedules/plugin'
 import type { ScheduledTaskEntity } from '@shared/data/api/schemas/agents'
 import { AgentTaskRunStatusSchema } from '@shared/data/api/schemas/agentTaskRuns'
 import { JOB_ERROR_CODES, type TimeTrigger } from '@shared/data/api/schemas/jobs'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 
 import type { AutonomyToolsContext } from './cherryAutonomyTools'
 
@@ -312,7 +313,7 @@ function assertCronMutationAuthorized(ctx: ScheduleContext): void {
     interaction.autoApproveHeadlessTools === true
   if (!interactive && !authorizedHeadless) {
     throw new Error(
-      'External channel or unauthorized headless turns cannot create, update, pause, resume, or remove scheduled tasks. Ask the user to manage scheduled tasks in Cherry Studio.'
+      `External channel or unauthorized headless turns cannot create, update, pause, resume, or remove scheduled tasks. Ask the user to manage scheduled tasks in ${APP_LATIN_NAME}.`
     )
   }
 }

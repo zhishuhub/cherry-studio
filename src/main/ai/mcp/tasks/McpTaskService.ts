@@ -41,6 +41,7 @@ import { createInFlightWorkTracker } from '@main/core/concurrency/inFlightWork'
 import { JOB_PROGRESS_KEY_PREFIX } from '@main/core/job/types'
 import { BaseService, DependsOn, type Disposable, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import type { JobError } from '@shared/data/api/schemas/jobs'
+import { APP_DISPLAY_NAME } from '@shared/data/presets/zhishu'
 import type { McpTaskDetail, McpTaskStatus, McpTaskSummary } from '@shared/types/mcpTasks'
 
 import {
@@ -1537,7 +1538,7 @@ export class McpTaskService extends BaseService {
 
       const rawNotice =
         `[MCP Task Input Required] ${row.serverName} / ${row.toolName} (digest: ${digest}). ` +
-        `Please open Cherry Studio to confirm or cancel.`
+        `Please open ${APP_DISPLAY_NAME} to confirm or cancel.`
       const message = sanitizeChannelOutput(rawNotice).text
       await Promise.allSettled(adapter.notifyChatIds.map((chatId) => adapter.sendMessage(chatId, message)))
     } catch (error) {

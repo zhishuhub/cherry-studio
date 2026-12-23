@@ -177,14 +177,14 @@ function useResourceCardMenuItems({
           onClose?.()
         }
       })
-    if (isPluginSkill)
+    if (isPluginSkill && onManagePlugin)
       items.push({
         type: 'command',
         id: 'manage-plugin',
         label: t('settings.skills.manageInPlugins'),
         icon: <ExternalLink size={14} />,
         run: () => {
-          onManagePlugin?.(resource.raw.sourcePluginId ?? undefined)
+          onManagePlugin(resource.raw.sourcePluginId ?? undefined)
           onClose?.()
         }
       })
@@ -225,6 +225,7 @@ function useResourceCardMenuItems({
 export function ResourceCardMenu({ triggerClassName, ...props }: ResourceCardMenuProps) {
   const { t } = useTranslation()
   const menuItems = useResourceCardMenuItems(props)
+  if (menuItems.length === 0) return null
 
   return (
     <CommandPopupMenu

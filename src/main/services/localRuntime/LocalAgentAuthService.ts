@@ -23,6 +23,7 @@ import {
   type LocalAgentRuntime
 } from '@shared/ai/localAgent'
 import { ErrorCode, isDataApiError } from '@shared/data/api/errors'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { WindowId } from '@shared/ipc/types'
 import { isSensitiveKey, redactLiteral } from '@shared/utils/redaction'
 
@@ -484,7 +485,8 @@ export class LocalAgentAuthService extends BaseService {
       return live.providerId === persisted.providerId ? live : undefined
     }
     const config = resolveBinding()
-    if (!config || config.sourceModelViaGateway) return { status: 'unsupported' }
+    // The Zhishu build runs these tools on the site's keys: do not start them on the user's own login to read a plan.
+    if (!config || config.sourceModelViaGateway || isZhishuManaged()) return { status: 'unsupported' }
     const sessionModel = () =>
       sessionId
         ? application.get('AgentSessionRuntimeService').getLocalSessionView(sessionId).info?.activeModel?.id

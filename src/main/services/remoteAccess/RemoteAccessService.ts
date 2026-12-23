@@ -26,6 +26,7 @@ import { remoteCommandService } from '@data/services/RemoteCommandService'
 import { loggerService } from '@logger'
 import { BaseService, DependsOn, type Disposable, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import type { RemoteRelayState } from '@shared/data/cache/cacheSchemas'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { InputFor } from '@shared/ipc/types'
 import { isOfficialRelayOrigin } from '@shared/utils/officialRelay'
 
@@ -267,7 +268,9 @@ export class RemoteAccessService extends BaseService {
     const parsed = relayOriginSchema.safeParse(rawOrigin)
     const enteredOrigin = custom && parsed.success ? parsed.data : null
     const official = !custom || isOfficialRelayOrigin(enteredOrigin ?? '')
-    return { enabled: preferences.get('feature.remote_access.relay_enabled'), custom, enteredOrigin, official }
+    // The Zhishu build has no relay settings, so a relay restored from a Cherry Studio backup stays off.
+    const enabled = !isZhishuManaged() && preferences.get('feature.remote_access.relay_enabled')
+    return { enabled, custom, enteredOrigin, official }
   }
 
   private refreshRelay(configurationChanged = true): void {

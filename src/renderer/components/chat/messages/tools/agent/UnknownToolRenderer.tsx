@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next'
 
+import { mcpServerDisplayName } from '@renderer/utils/zhishuDisplayName'
+
 import { parseCallToolResult } from '../model/normalizeToolOutput'
 import type { ResolvedAgentToolPresentation } from '../shared/agentToolTypes'
 import { ToolArgsTable } from '../shared/ArgsTable'
@@ -28,7 +30,7 @@ const getToolDisplayName = (name: string) => {
   if (name.startsWith('mcp__')) {
     const parts = name.substring(5).split('__')
     if (parts.length >= 2) {
-      return `${parts[0]}:${parts.slice(1).join(':')}`
+      return `${mcpServerDisplayName(parts[0])}:${parts.slice(1).join(':')}`
     }
   }
   return name

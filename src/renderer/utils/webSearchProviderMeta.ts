@@ -143,6 +143,9 @@ const WEB_SEARCH_PROVIDER_DISPLAY_META: Record<WebSearchProviderId, WebSearchPro
     descriptionKey: 'settings.tool.websearch.provider_description.duckduckgo',
     iconRef: providerIconRef('duck'),
     officialWebsite: 'https://duckduckgo.com'
+  },
+  zhishu: {
+    descriptionKey: 'settings.tool.websearch.provider_description.zhishu'
   }
 }
 

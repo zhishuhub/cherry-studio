@@ -17,6 +17,7 @@ import { cn } from '@renderer/utils/style'
 import { AGENT_RUNTIME_CAPABILITIES } from '@shared/ai/agentRuntimeCapabilities'
 import { buildAgentSessionTopicId } from '@shared/ai/agentSessionTopic'
 import type { ProfileStarter, ProfileStarterKind } from '@shared/data/cache/cacheValueTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { AgentEntity, ScheduledTaskEntity } from '@shared/data/types/agent'
 import type { AgentTaskPatch } from '@shared/ipc/schemas/ai'
 
@@ -224,6 +225,8 @@ function SuggestionsSection({
 }) {
   const { t } = useTranslation()
   const caps = AGENT_RUNTIME_CAPABILITIES[agent.type]
+  // The Zhishu build hides the knowledge base.
+  const supportsKnowledgeBases = caps.knowledgeBases && !isZhishuManaged()
   const knowledgeBaseIds = agent.knowledgeBaseIds ?? []
   const { mcpServers, isLoading: mcpLoading } = useMcpServers(undefined, { enabled: caps.mcp })
   const { skills, loading: skillsLoading } = useInstalledSkills(agent.id, { enabled: caps.skills })
@@ -234,7 +237,7 @@ function SuggestionsSection({
   const setup = [
     `Scheduled tasks: ${listOrNone(tasks.map((task) => task.name))}`,
     caps.mcp ? `Linked MCP servers: ${listOrNone(linkedServers.map((server) => server.name))}` : 'MCP: not supported',
-    caps.knowledgeBases
+    supportsKnowledgeBases
       ? `Linked knowledge bases: ${listOrNone(bases.filter((base) => knowledgeBaseIds.includes(base.id)).map((base) => base.name))}`
       : 'Knowledge bases: not supported',
     caps.skills
@@ -255,10 +258,11 @@ function SuggestionsSection({
   // Only what is not done yet; the same rules apply to generated and fallback suggestions.
   const isOpen: Record<ProfileStarterKind, boolean> = {
     schedule: !tasks.length,
-    github: caps.mcp && !githubLinked,
+    // Connecting GitHub needs an account and a token, which the Zhishu build's users seldom have.
+    github: caps.mcp && !githubLinked && !isZhishuManaged(),
     skills: caps.skills,
     memory: true,
-    knowledge: caps.knowledgeBases && !knowledgeBaseIds.length,
+    knowledge: supportsKnowledgeBases && !knowledgeBaseIds.length,
     generic: true
   }
   const items: ProfileStarter[] =

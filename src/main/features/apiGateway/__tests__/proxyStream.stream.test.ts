@@ -1234,6 +1234,49 @@ describe('caller-owned Responses instructions', () => {
   )
 })
 
+describe('processMessage (Zhishu agent output cap)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const agentContext = {
+    agentSessionId: 'session-1',
+    reasoningEffort: 'default' as const,
+    fastMode: false,
+    resolveUsage: () => undefined
+  }
+
+  async function sentOutputCap(providerId: string, withAgentContext: boolean): Promise<unknown> {
+    useGatewayModel('claude-opus-5', ENDPOINT_TYPE.ANTHROPIC_MESSAGES, providerId)
+    const declared = { maxOutputTokens: 8192 }
+    mockExtractStreamOptions.mockReturnValueOnce(declared)
+    const response = processMessage({
+      params: createAnthropicParams('claude-opus-5', [{ role: 'user', content: 'Write the file' }], true, providerId),
+      inputFormat: 'anthropic',
+      outputFormat: 'anthropic',
+      ...(withAgentContext && { agentContext })
+    })
+    await vi.waitFor(() => expect(captured.listener).toBeDefined())
+    const cap = mockStreamPrompt.mock.calls[0][0].callOverrides.maxOutputTokens
+    commit(captured.listener!)
+    await captured.listener!.onDone({} as any)
+    await response
+    return cap
+  }
+
+  it('sends no output cap on Zhishu agent calls so the site decides', async () => {
+    vi.stubGlobal('__ZHISHU_MANAGED__', true)
+    expect(await sentOutputCap('zhishu', true)).toBeUndefined()
+  })
+
+  it.each([
+    { name: 'another provider', providerId: 'aihubmix', withAgentContext: true, managed: true },
+    { name: 'a Zhishu call outside the agent runtime', providerId: 'zhishu', withAgentContext: false, managed: true },
+    { name: 'a build that is not Zhishu', providerId: 'zhishu', withAgentContext: true, managed: false }
+  ])('keeps the declared output cap for $name', async ({ providerId, withAgentContext, managed }) => {
+    if (managed) vi.stubGlobal('__ZHISHU_MANAGED__', true)
+    expect(await sentOutputCap(providerId, withAgentContext)).toBe(8192)
+  })
+})
+
 describe('processMessage (terminal finish reasons)', () => {
   afterEach(() => {
     vi.mocked(StreamAdapterFactory.createAdapter).mockReset()

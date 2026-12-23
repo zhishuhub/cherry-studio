@@ -21,6 +21,7 @@ import { toast } from '@renderer/services/toast'
 import { openExternalWebsite } from '@renderer/services/website'
 import { formatErrorMessage } from '@renderer/utils/error'
 import { cn } from '@renderer/utils/style'
+import { mcpServerDisplayName } from '@renderer/utils/zhishuDisplayName'
 import type { UpdateMcpServerDto } from '@shared/data/api/schemas/mcpServers'
 import type { McpServer } from '@shared/data/types/mcpServer'
 
@@ -250,7 +251,7 @@ const McpServerCard: FC<McpServerCardProps> = ({ server, onEdit }) => {
             <ServerNameText
               title={server.name}
               className={server.isActive ? 'text-foreground' : 'text-muted-foreground'}>
-              {server.name}
+              {mcpServerDisplayName(server.name)}
             </ServerNameText>
             {isPluginManaged && (
               <MetaBadge className="shrink-0 bg-secondary text-muted-foreground">

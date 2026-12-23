@@ -9,6 +9,7 @@ import { ipcApi } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
 import { cliTabIcon } from '@renderer/utils/tabIcons'
 import { getLocalAgentCliToolId, LOCAL_AGENT_PRESETS, type LocalAgentConfiguration } from '@shared/ai/localAgent'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { CodeCli } from '@shared/types/codeCli'
 import { LOCAL_AGENT_WEB_UI_IDS, type LocalAgentWebUiId } from '@shared/types/managedTool'
 
@@ -21,6 +22,8 @@ interface Props {
 }
 
 export function LocalAgentWebUiActions(props: Props) {
+  // OpenCode's web page would run on OpenCode's own account instead of the site's key, so the Zhishu build has none.
+  if (isZhishuManaged()) return null
   if (props.config.presetId === 'codebuddy-code') return <CodeBuddyWebUiActions {...props} />
   if (props.config.presetId === 'hermes') return <HermesWebUiActions {...props} />
   const id = LOCAL_AGENT_WEB_UI_IDS.find((id) => id === props.config.presetId)

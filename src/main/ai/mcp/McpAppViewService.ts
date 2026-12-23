@@ -10,6 +10,7 @@ import { topicService } from '@data/services/TopicService'
 import { loggerService } from '@logger'
 import { BaseService, DependsOn, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { getAppLanguage } from '@main/i18n'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 import type { InputFor, WindowId } from '@shared/ipc/types'
 import { mcpAppGuestMessage, mcpAppHostMessage } from '@shared/types/mcpApp'
 
@@ -241,7 +242,7 @@ export class McpAppViewService extends BaseService {
 
     const bridge = new AppBridge(
       null,
-      { name: 'Cherry Studio', version: '1' },
+      { name: APP_LATIN_NAME, version: '1' },
       {},
       {
         hostContext: {

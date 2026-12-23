@@ -11,6 +11,7 @@ import { popup } from '@renderer/services/popup'
 import { toast } from '@renderer/services/toast'
 import type { NotesTreeNode, RenameNote } from '@renderer/types/note'
 import { readTextFile } from '@renderer/utils/file'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 const logger = loggerService.withContext('UseNotesMenu')
 
@@ -192,13 +193,18 @@ export const useNotesMenu = ({
             icon: node.isStarred ? <StarOff size={14} /> : <Star size={14} />,
             run: () => onToggleStar(node.id)
           },
-          {
-            type: 'command',
-            id: 'notes.export-knowledge',
-            label: t('notes.export_knowledge'),
-            icon: <FileSearch size={14} />,
-            run: () => void handleExportKnowledge(node)
-          }
+          // The Zhishu build hides the knowledge base.
+          ...(isZhishuManaged()
+            ? []
+            : [
+                {
+                  type: 'command' as const,
+                  id: 'notes.export-knowledge',
+                  label: t('notes.export_knowledge'),
+                  icon: <FileSearch size={14} />,
+                  run: () => void handleExportKnowledge(node)
+                }
+              ])
         )
 
         const exportChildren: MenuAction[] = []

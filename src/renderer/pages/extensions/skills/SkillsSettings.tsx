@@ -44,6 +44,7 @@ import { ipcApi } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
 import type { ResourceItem } from '@renderer/types/resourceCatalog'
 import { cn } from '@renderer/utils/style'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { isPluginManagedSkill, resolveEffectiveSkillSource } from '@shared/utils/pluginClassification'
 
 type SkillScopeTab = 'all' | 'marketplace' | 'system' | 'builtin'
@@ -53,6 +54,8 @@ export function SkillsSettings() {
   const navigate = useNavigate()
   const launchSkill = useSkillLauncher()
   const extensionsCtx = useOptionalExtensionsContext()
+  // The Zhishu build has no Extensions Center (plugins, local scan), so this page keeps its own menus.
+  const inExtensionsCenter = extensionsCtx && !isZhishuManaged()
   const [exportEnabled, setExportEnabled] = usePreference('agent.skills.external_export.enabled', { optimistic: false })
   const [saving, setSaving] = useState(false)
   const syncExports = async () => {
@@ -130,7 +133,7 @@ export function SkillsSettings() {
             title={t('settings.skills.title')}
             description={t('settings.skills.description')}
             headerActions={
-              extensionsCtx ? undefined : (
+              inExtensionsCenter ? undefined : (
                 <Dialog>
                   <Tooltip title={t('settings.skills.settings.title')} asChild>
                     <DialogTrigger asChild>
@@ -200,7 +203,7 @@ export function SkillsSettings() {
                 </Dialog>
               )
             }
-            addActions={extensionsCtx ? <ExtensionsAddMenu context="skills" /> : undefined}
+            addActions={inExtensionsCenter ? <ExtensionsAddMenu context="skills" /> : undefined}
             toolbarLeading={
               <DropdownMenu>
                 <Tooltip title={t('settings.skills.filterLabel')} asChild>
@@ -224,13 +227,15 @@ export function SkillsSettings() {
             toolbarFooter={
               <TabsList className="shrink-0" aria-label={t('settings.skills.title')}>
                 <TabsTrigger value="all">{t('common.all')}</TabsTrigger>
-                <TabsTrigger value="marketplace">{t('settings.skills.tabs.marketplace')}</TabsTrigger>
+                <TabsTrigger value="marketplace">
+                  {t(isZhishuManaged() ? 'zhishu.skills.title' : 'settings.skills.tabs.marketplace')}
+                </TabsTrigger>
                 <TabsTrigger value="system">{t('settings.skills.tabs.system')}</TabsTrigger>
                 <TabsTrigger value="builtin">{t('settings.skills.tabs.builtin')}</TabsTrigger>
               </TabsList>
             }
             splitSecondarySection={
-              scope === 'all'
+              scope === 'all' && !isZhishuManaged()
                 ? {
                     title: t('extensions.from_plugins_section'),
                     predicate: (resource) =>
@@ -247,12 +252,15 @@ export function SkillsSettings() {
               })
             }
             onLaunchSkill={launchSkill}
-            onManagePlugin={(pluginId) =>
-              void navigate(
-                pluginId
-                  ? { to: '/app/marketplace/plugins/$pluginId', params: { pluginId } }
-                  : { to: '/app/marketplace/plugins' }
-              )
+            onManagePlugin={
+              isZhishuManaged()
+                ? undefined
+                : (pluginId) =>
+                    void navigate(
+                      pluginId
+                        ? { to: '/app/marketplace/plugins/$pluginId', params: { pluginId } }
+                        : { to: '/app/marketplace/plugins' }
+                    )
             }
             filterResource={filterResource}
           />

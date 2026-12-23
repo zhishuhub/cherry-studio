@@ -25,13 +25,16 @@ import {
   Settings2,
   Terminal,
   TextCursorInput,
+  ToolCase,
   UserRound,
   Zap
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { createElement } from 'react'
 
+import { McpLogo } from '@renderer/components/icons/SvgIcon'
 import { parseAppRouteUrl } from '@renderer/utils/appRouteUrl'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { isSettingsPath } from '@shared/data/types/settingsPath'
 
 // Saved recent visits can still point to settings pages without a menu entry.
@@ -72,15 +75,19 @@ export const BUILTIN_TOOLS_GROUP_KEY = 'settings.menuGroups.builtinTools'
  * Adding a settings section requires registering it here, which also makes its
  * title searchable — the settings search baseline is structural, not manual.
  */
-export const settingsMenu: readonly SettingsMenuEntry[] = [
+const SETTINGS_MENU_ENTRIES: readonly SettingsMenuEntry[] = [
   { route: '/settings/profile', titleKey: 'settings.profile.title', icon: createElement(UserRound) },
-  { route: '/settings/provider', titleKey: 'settings.provider.title', icon: createElement(Cloud) },
+  {
+    route: '/settings/provider',
+    titleKey: isZhishuManaged() ? 'zhishu.account.title' : 'settings.provider.title',
+    icon: createElement(Cloud)
+  },
   {
     route: '/settings/local-agents',
     titleKey: 'local_agents.title',
     icon: createElement(Bot),
-    badgeKey: 'local_agents.beta_badge',
-    badgeTooltipKey: 'local_agents.beta_tooltip'
+    // Zhishu ships these tools ready to use; a Beta badge only worries beginners.
+    ...(isZhishuManaged() ? {} : { badgeKey: 'local_agents.beta_badge', badgeTooltipKey: 'local_agents.beta_tooltip' })
   },
   { route: '/settings/model', titleKey: 'settings.model', icon: createElement(Package) },
   {
@@ -227,3 +234,59 @@ export const settingsMenu: readonly SettingsMenuEntry[] = [
     groupKey: 'settings.menuGroups.other'
   }
 ]
+
+export const ADVANCED_GROUP_KEY = 'settings.menuGroups.advanced'
+
+/** Zhishu build: the skills and MCP tools the user has, managed next to the site's skill square. */
+const ZHISHU_SKILLS_ENTRY: SettingsMenuEntry = {
+  route: '/app/marketplace/skills',
+  titleKey: 'settings.skills.title',
+  icon: createElement(ToolCase)
+}
+const ZHISHU_MCP_ENTRY: SettingsMenuEntry = {
+  route: '/app/marketplace/mcp',
+  titleKey: 'agent.settings.toolsMcp.mcp.tab',
+  icon: createElement(McpLogo, { width: 16, height: 16, className: 'text-foreground' })
+}
+
+/**
+ * Zhishu build: the profile (avatar and nickname) sits on the account page; pages most users never open fold into one
+ * 「高级」 entry at the end.
+ */
+const ZHISHU_HIDDEN_ROUTES = new Set(['/settings/profile'])
+const ZHISHU_ADVANCED_ROUTES = new Set([
+  '/settings/local-models',
+  ZHISHU_MCP_ENTRY.route,
+  '/settings/prompts',
+  '/settings/computer-use',
+  '/settings/browser',
+  '/settings/gen-ui',
+  '/settings/websearch',
+  '/settings/file-processing',
+  '/settings/ocr',
+  '/settings/voice',
+  '/settings/usage',
+  '/settings/channels',
+  '/settings/shortcut',
+  '/settings/quick-assistant',
+  '/settings/screenshot',
+  '/settings/dependencies',
+  '/settings/labs'
+])
+
+function buildZhishuMenu(): SettingsMenuEntry[] {
+  const entries = SETTINGS_MENU_ENTRIES.flatMap((entry) => {
+    if (ZHISHU_HIDDEN_ROUTES.has(entry.route)) return []
+    if (entry.route === '/settings/model') return [entry, ZHISHU_SKILLS_ENTRY]
+    if (entry.route === '/settings/local-models') return [entry, ZHISHU_MCP_ENTRY]
+    return [entry]
+  })
+  return [
+    ...entries.filter((entry) => !ZHISHU_ADVANCED_ROUTES.has(entry.route)),
+    ...entries
+      .filter((entry) => ZHISHU_ADVANCED_ROUTES.has(entry.route))
+      .map((entry) => ({ ...entry, groupKey: ADVANCED_GROUP_KEY }))
+  ]
+}
+
+export const settingsMenu: readonly SettingsMenuEntry[] = isZhishuManaged() ? buildZhishuMenu() : SETTINGS_MENU_ENTRIES

@@ -12,6 +12,7 @@ import { needsPlainToolReasoning, ToolContinuationRouteError } from '@main/ai/re
 import type { CallOverrides, InProcessUsageContext } from '@main/ai/types'
 import { resolveAnthropicCacheSettings } from '@shared/ai/anthropicCache'
 import { isCodexProviderId } from '@shared/data/presets/codex'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import { ENDPOINT_TYPE } from '@shared/data/types/model'
 
 import { MessageConverterFactory, type StreamAdapterOptions } from './adapters'
@@ -207,7 +208,12 @@ export async function prepareGatewayMessage(config: MessageConfig) {
   ) {
     throw new UnsupportedFunctionalityError({ functionality: 'Audio input for the selected model' })
   }
-  if (streamOptions.maxOutputTokens !== undefined && model.maxOutputTokens !== undefined) {
+  // The Zhishu website owns the output cap. Native agent runtimes always declare one, and the Pi runtime
+  // falls back to 8192 for every Claude model the site lists without a limit, so long tool calls and deep
+  // reasoning were cut off. Agent calls to the Zhishu provider drop it and go out the way chat does.
+  if (config.agentContext && isZhishuManaged() && provider.id === ZHISHU_PROVIDER_ID) {
+    delete streamOptions.maxOutputTokens
+  } else if (streamOptions.maxOutputTokens !== undefined && model.maxOutputTokens !== undefined) {
     streamOptions.maxOutputTokens = Math.min(streamOptions.maxOutputTokens, model.maxOutputTokens)
   }
 

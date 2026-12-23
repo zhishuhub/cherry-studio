@@ -49,6 +49,7 @@ import {
   parseWorkspaceIcon,
   type UpdateAgentWorkspaceDto
 } from '@shared/data/api/schemas/agentWorkspaces'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { isAgentWorkspaceAlreadyExistsError, isAgentWorkspaceGitUnavailableError } from '@shared/ipc/errors/ai'
 import { AbsoluteFilePathSchema } from '@shared/types/file'
 
@@ -107,6 +108,8 @@ export function WorkspaceCreateDialog({
   const registrySnapshot = useUiPluginRegistrySnapshot(registry)
   const pluginSources = useMemo(() => {
     void registrySnapshot.version
+    // The Zhishu build starts projects from a folder only, not from a Git or GitHub repository.
+    if (isZhishuManaged()) return []
     return [...registry.getExtensions(agentWorkspaceSourceSlot)].sort(
       (a, b) => (a.contribution.order ?? 0) - (b.contribution.order ?? 0)
     )
@@ -481,7 +484,7 @@ export function WorkspaceCreateDialog({
           parentDir: parsedParentDir,
           name: trimmedNameInput,
           icon: iconRef.current,
-          initGit: gitAvailable === false ? false : initGit
+          initGit: isZhishuManaged() || gitAvailable === false ? false : initGit
         })
         await Promise.all([
           invalidate('/agent-workspaces'),
@@ -747,32 +750,34 @@ export function WorkspaceCreateDialog({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-background-subtle px-3 py-2.5">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <GitBranch className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <Label htmlFor={initGitSwitchId} className="text-foreground text-xs font-medium leading-4">
-                      {t('agent.workspace.create.empty.init_git_label')}
-                    </Label>
-                    <span className="text-muted-foreground text-xs leading-4">
-                      {gitAvailable === false
-                        ? t('agent.workspace.create.empty.git_unavailable')
-                        : t('agent.workspace.create.empty.init_git_description')}
-                    </span>
+              {!isZhishuManaged() && (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-background-subtle px-3 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <GitBranch className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <Label htmlFor={initGitSwitchId} className="text-foreground text-xs font-medium leading-4">
+                        {t('agent.workspace.create.empty.init_git_label')}
+                      </Label>
+                      <span className="text-muted-foreground text-xs leading-4">
+                        {gitAvailable === false
+                          ? t('agent.workspace.create.empty.git_unavailable')
+                          : t('agent.workspace.create.empty.init_git_description')}
+                      </span>
+                    </div>
                   </div>
+                  <Switch
+                    id={initGitSwitchId}
+                    size="sm"
+                    checked={gitAvailable === false ? false : initGit}
+                    disabled={submitting || gitAvailable === false}
+                    onCheckedChange={(checked) => {
+                      isInitGitManuallyToggledRef.current = true
+                      setInitGit(checked)
+                      setErrorMsg(null)
+                    }}
+                  />
                 </div>
-                <Switch
-                  id={initGitSwitchId}
-                  size="sm"
-                  checked={gitAvailable === false ? false : initGit}
-                  disabled={submitting || gitAvailable === false}
-                  onCheckedChange={(checked) => {
-                    isInitGitManuallyToggledRef.current = true
-                    setInitGit(checked)
-                    setErrorMsg(null)
-                  }}
-                />
-              </div>
+              )}
 
               {emptyNameInvalid ? (
                 <p className="text-xs text-destructive">{t('agent.workspace.create.empty.invalid_name')}</p>

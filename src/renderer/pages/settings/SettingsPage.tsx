@@ -1,11 +1,16 @@
 import { Outlet, useLocation, useNavigate } from '@tanstack/react-router'
-import { PanelLeft, Search, Wrench } from 'lucide-react'
-import type { CSSProperties, FC, MouseEvent } from 'react'
+import { PanelLeft, Search, SlidersHorizontal, Wrench } from 'lucide-react'
+import type { CSSProperties, FC, MouseEvent, ReactNode } from 'react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge, Button, MenuDivider, MenuList, PageHeader, ScrollArea, Tooltip } from '@cherrystudio/ui'
-import { BUILTIN_TOOLS_GROUP_KEY, getSettingsSectionTitleKey, settingsMenu } from '@renderer/components/settingsMenu'
+import {
+  ADVANCED_GROUP_KEY,
+  BUILTIN_TOOLS_GROUP_KEY,
+  getSettingsSectionTitleKey,
+  settingsMenu
+} from '@renderer/components/settingsMenu'
 import { workspacePaneHeaderClassName, workspaceToolClassName } from '@renderer/components/workspaceLayoutStyles'
 import useMacTransparentWindow from '@renderer/hooks/useMacTransparentWindow'
 import SettingsFocusScroll from '@renderer/pages/settings/settingsSearch/SettingsFocusScroll'
@@ -17,12 +22,19 @@ import {
   settingsSubmenuListClassName,
   settingsSubmenuSectionTitleClassName
 } from '@renderer/pages/settings/settingsStyles'
+import { openRoute } from '@renderer/services/mainWindowNavigation'
 import { openExternalWebsite } from '@renderer/services/website'
 import { cn } from '@renderer/utils/style'
 
 import { SettingsSubmenu, SettingsSubmenuItem } from './SettingsSubmenu'
 
-const builtinTools = settingsMenu.filter((item) => item.groupKey === BUILTIN_TOOLS_GROUP_KEY)
+/** Groups shown as one menu entry that opens a second column listing their pages. */
+const foldedGroups: { key: string; icon: ReactNode; items: typeof settingsMenu }[] = [
+  { key: BUILTIN_TOOLS_GROUP_KEY, icon: <Wrench /> },
+  { key: ADVANCED_GROUP_KEY, icon: <SlidersHorizontal /> }
+]
+  .map((group) => ({ ...group, items: settingsMenu.filter((item) => item.groupKey === group.key) }))
+  .filter((group) => group.items.length > 0)
 
 const SettingsPage: FC = () => {
   const location = useLocation()
@@ -66,10 +78,12 @@ const SettingsPage: FC = () => {
   }, [navOpen])
 
   const isActive = (path: string) => pathname === path || pathname.startsWith(`${path}/`)
-  const activeBuiltinTool = builtinTools.some((item) => isActive(item.route))
+  const activeGroup = foldedGroups.find((group) => group.items.some((item) => isActive(item.route)))
   const go = (path: string) => {
     setNavOpen(false)
-    void navigate({ to: path })
+    // Pages outside settings (the Zhishu build's Skills and MCP entries) open in their own tab.
+    if (path.startsWith('/app/')) openRoute(path)
+    else void navigate({ to: path })
   }
   const search = searchOpen ? (
     <div className="flex h-8 min-w-0 flex-1 items-center px-2.5">
@@ -166,14 +180,15 @@ const SettingsPage: FC = () => {
             <ScrollArea className="-mt-[3px] min-h-0 flex-1 select-none">
               <MenuList className={cn(settingsSubmenuListClassName, 'gap-0.5 pt-[3px]')}>
                 {settingsMenu.map((item, index) => {
-                  if (item.groupKey === BUILTIN_TOOLS_GROUP_KEY) {
-                    if (item !== builtinTools[0]) return null
+                  const folded = foldedGroups.find((group) => group.key === item.groupKey)
+                  if (folded) {
+                    if (item !== folded.items[0]) return null
                     return (
                       <SettingsSubmenuItem
                         key={item.route}
-                        icon={<Wrench />}
-                        label={t(BUILTIN_TOOLS_GROUP_KEY)}
-                        active={activeBuiltinTool}
+                        icon={folded.icon}
+                        label={t(folded.key)}
+                        active={activeGroup === folded}
                         onClick={() => go(item.route)}
                       />
                     )
@@ -217,9 +232,9 @@ const SettingsPage: FC = () => {
             </ScrollArea>
           </div>
           <div inert={navOpen} className="flex h-full min-h-0 min-w-0 flex-1">
-            {activeBuiltinTool && (
-              <SettingsSubmenu label={t(BUILTIN_TOOLS_GROUP_KEY)}>
-                {builtinTools.map((tool) => (
+            {activeGroup && (
+              <SettingsSubmenu label={t(activeGroup.key)}>
+                {activeGroup.items.map((tool) => (
                   <SettingsSubmenuItem
                     key={tool.route}
                     icon={tool.icon}

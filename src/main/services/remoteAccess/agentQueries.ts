@@ -30,9 +30,11 @@ import { providerService } from '@data/services/ProviderService'
 import { isAgentModelSelectable } from '@shared/ai/agentRuntimeCapabilities'
 import { toExecutionFailure } from '@shared/ai/executionFailure'
 import { getLocalAgentPreset, type LocalAgentModelSelection, type LocalAgentRuntime } from '@shared/ai/localAgent'
+import { zhishuToolFor } from '@shared/cliConfig'
 import { ErrorCode, isDataApiError } from '@shared/data/api/errors'
 import type { AgentSessionMessageEntity } from '@shared/data/api/schemas/agentSessionMessages'
 import type { AgentSessionEntity } from '@shared/data/api/schemas/agentSessions'
+import { ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import type { AgentType } from '@shared/data/types/agent'
 import { FileEntryIdSchema } from '@shared/data/types/file'
 import type { CherryMessagePart } from '@shared/data/types/message'
@@ -948,6 +950,9 @@ export async function listModels({ agentId, cursor, limit, search }: AgentParams
   if (agent.type === 'local') {
     const binding = agentProviderService.getBinding(agentId)
     if (!binding?.enabled) return pageOf([], cursor, limit)
+    // Zhishu runs these tools on a key of their own whose models are not in the account's list. With no list the phone
+    // follows the agent's model, which is the one the site set up or the user picked on the desktop.
+    if (zhishuToolFor(binding.presetId ?? '', ZHISHU_PROVIDER_ID)) return pageOf([], cursor, limit)
     const probe = await probeLocalNativeModels(binding, { bypassCache: false })
     const nativeProviderId = localNativeProviderId(binding.providerId)
     const nativeProviderName = getLocalAgentPreset(binding.presetId)?.name ?? agent.name

@@ -12,6 +12,7 @@ import { useMcpServers } from '@renderer/hooks/useMcpServer'
 import { ipcApi } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
 import { cn } from '@renderer/utils/style'
+import { mcpServerDisplayName } from '@renderer/utils/zhishuDisplayName'
 import type { McpEventSubscriptionSummary } from '@shared/types/mcpEvents'
 import type { McpTaskDetail, McpTaskSummary } from '@shared/types/mcpTasks'
 
@@ -388,8 +389,8 @@ export function SessionMcpConnectorsList({
             <div className="flex min-w-0 items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-1.5">
                 <span aria-hidden="true" className={cn('mx-[3px] size-2 shrink-0 rounded-full', dotClass)} />
-                <span className="min-w-0 truncate font-normal" title={connector.serverName}>
-                  {connector.serverName}
+                <span className="min-w-0 truncate font-normal" title={mcpServerDisplayName(connector.serverName)}>
+                  {mcpServerDisplayName(connector.serverName)}
                 </span>
               </div>
               {connector.transportType && (

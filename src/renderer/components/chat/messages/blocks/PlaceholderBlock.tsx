@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { StreamWait } from '@renderer/components/StreamText'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 interface PlaceholderBlockProps {
   isProcessing: boolean
@@ -68,11 +69,33 @@ export function formatPlaceholderElapsed(elapsedMs: number, t: Translate): strin
   return t('message.tools.placeholder.elapsed.seconds', { seconds })
 }
 
+// Some models on the Zhishu site take 15–70 s before the first word; past this point the placeholder says the
+// model is still working and counts the wait, so a slow start does not look like a hang.
+const ZHISHU_SLOW_START_MS = 10_000
+
+function ZhishuStreamWait({ status, label }: { status: PlaceholderStatus; label?: string }) {
+  const { t } = useTranslation()
+  // Counted from when this wait began, not the message's createdAt: a failed reply retried in place keeps its row
+  // and its original timestamp, and the count would start minutes in.
+  const [startedAt] = React.useState(() => new Date().toISOString())
+  const waitedMs = usePlaceholderElapsedMs(startedAt)
+  // Only while nothing has arrived yet; once the reply starts the usual labels take over.
+  const slowStart = status === 'preparing' && waitedMs >= ZHISHU_SLOW_START_MS
+
+  return (
+    <StreamWait
+      label={slowStart ? t('zhishu.message.slow_start', { elapsed: formatPlaceholderElapsed(waitedMs, t) }) : label}
+    />
+  )
+}
+
 const PlaceholderBlock: React.FC<PlaceholderBlockProps> = ({ isProcessing, status = 'preparing' }) => {
   const { t } = useTranslation()
 
-  if (isProcessing)
-    return <StreamWait label={status === 'usingTools' ? t(PLACEHOLDER_LABEL_KEYS[status]) : undefined} />
+  if (isProcessing) {
+    const label = status === 'usingTools' ? t(PLACEHOLDER_LABEL_KEYS[status]) : undefined
+    return isZhishuManaged() ? <ZhishuStreamWait status={status} label={label} /> : <StreamWait label={label} />
+  }
   return null
 }
 export default React.memo(PlaceholderBlock)

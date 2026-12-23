@@ -5,12 +5,13 @@
 
 import { collectGenUiIssues, formatGenUiIssue, GEN_UI_TOOL_NAME, type GenUiInput } from '@cherrystudio/gen-ui-protocol'
 import { GEN_UI_ISSUES_HEADER } from '@shared/ai/genUi'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 
 export { GEN_UI_TOOL_NAME }
 
 export const GEN_UI_TOOL_TITLE = 'Render interactive UI'
 export const GEN_UI_TOOL_DESCRIPTION =
-  "Render UI inline in your reply, built from Cherry Studio's design-system components. Use it whenever layout, " +
+  `Render UI inline in your reply, built from ${APP_LATIN_NAME}'s design-system components. Use it whenever layout, ` +
   'visual hierarchy or something to click would make the content easier to take in, compare or act on than ' +
   'Markdown would, even if Markdown could also show it: figures (metrics, charts, progress), status overviews, ' +
   'comparisons and recommendations, plans and itineraries, items that each have a picture and details, and fields ' +

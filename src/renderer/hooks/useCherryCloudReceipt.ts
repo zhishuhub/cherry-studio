@@ -2,11 +2,14 @@ import { useCallback, useState } from 'react'
 import useSWR from 'swr'
 
 import { ipcApi, useIpcOn } from '@renderer/ipc'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { CherryCloudAccountReceipt, CherryCloudAccountRefreshResult } from '@shared/ipc/schemas/cherryCloud'
 
 export const CHERRY_CLOUD_RECEIPT_KEY = 'cherry-cloud/account-receipt'
 
-export function useCherryCloudReceipt(enabled = true) {
+export function useCherryCloudReceipt(requested = true) {
+  // Zhishu Workbench has no Cherry Cloud account: the account stays unknown, so nothing offers a plan or a sign-in.
+  const enabled = requested && !isZhishuManaged()
   const {
     data: receipt,
     error,

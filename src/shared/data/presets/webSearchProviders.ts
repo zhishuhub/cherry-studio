@@ -15,6 +15,7 @@ import {
   type WebSearchProviderOverrides,
   type WebSearchProviderType
 } from '../preference/preferenceTypes'
+import { isZhishuManaged } from './zhishu'
 
 export const WebSearchProviderTypeSchema = z.enum(WEB_SEARCH_PROVIDER_TYPES)
 
@@ -176,16 +177,30 @@ export const WEB_SEARCH_PROVIDER_PRESET_MAP: Record<WebSearchProviderId, WebSear
     name: 'DuckDuckGo',
     type: 'api',
     capabilities: [{ feature: 'searchKeywords', requiresApiHost: false, requiresApiKey: false }]
+  },
+  // Searches with the signed-in Zhishu account's own search key, so there is nothing to fill in. The name is
+  // shown as-is in the provider list, and the Zhishu build's users read Chinese first.
+  zhishu: {
+    name: '智枢联网搜索',
+    type: 'api',
+    capabilities: [{ feature: 'searchKeywords', requiresApiHost: false, requiresApiKey: false }]
   }
 }
 
-export const PRESETS_WEB_SEARCH_PROVIDERS: readonly WebSearchProviderPreset[] = WEB_SEARCH_PROVIDER_IDS.map((id) => ({
+const ALL_WEB_SEARCH_PROVIDER_PRESETS: readonly WebSearchProviderPreset[] = WEB_SEARCH_PROVIDER_IDS.map((id) => ({
   id,
   ...WEB_SEARCH_PROVIDER_PRESET_MAP[id]
 }))
 
-export const WEB_SEARCH_FALLBACK_PROVIDER_IDS_BY_CAPABILITY = {
-  searchKeywords: ['exa-mcp'],
-  fetchUrls: ['fetch', 'jina'],
-  searchImages: []
-} as const satisfies Record<WebSearchCapability, readonly WebSearchProviderId[]>
+// The Zhishu build uses no third-party search service: the site searches, and pages are fetched directly.
+const ZHISHU_WEB_SEARCH_PROVIDER_IDS: ReadonlySet<WebSearchProviderId> = new Set(['zhishu', 'fetch'])
+
+export const PRESETS_WEB_SEARCH_PROVIDERS: readonly WebSearchProviderPreset[] = isZhishuManaged()
+  ? ALL_WEB_SEARCH_PROVIDER_PRESETS.filter((preset) => ZHISHU_WEB_SEARCH_PROVIDER_IDS.has(preset.id))
+  : ALL_WEB_SEARCH_PROVIDER_PRESETS.filter((preset) => preset.id !== 'zhishu')
+
+type FallbackProviderIds = Record<WebSearchCapability, readonly WebSearchProviderId[]>
+
+export const WEB_SEARCH_FALLBACK_PROVIDER_IDS_BY_CAPABILITY: FallbackProviderIds = isZhishuManaged()
+  ? { searchKeywords: [], fetchUrls: ['fetch'], searchImages: [] }
+  : { searchKeywords: ['exa-mcp'], fetchUrls: ['fetch', 'jina'], searchImages: [] }

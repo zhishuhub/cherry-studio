@@ -1,3 +1,5 @@
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+
 import attachmentTool from './definitions/attachmentTool'
 import dictationTool from './definitions/dictationTool'
 import generateImageTool from './definitions/generateImageTool'
@@ -23,7 +25,8 @@ export const BUILTIN_COMPOSER_TOOLS: ToolDefinition<any, any>[] = [
   dictationTool,
   quickPhrasesTool,
   webSearchTool,
-  knowledgeBaseTool,
+  // The Zhishu build hides the knowledge base.
+  ...(isZhishuManaged() ? [] : [knowledgeBaseTool]),
   generateImageTool,
   slashCommandsTool,
   permissionModeTool,

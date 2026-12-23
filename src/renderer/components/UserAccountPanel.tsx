@@ -21,11 +21,13 @@ import { useAppEdition } from '@renderer/hooks/useAppEdition'
 import useAvatar from '@renderer/hooks/useAvatar'
 import { useCherryAccountSession } from '@renderer/hooks/useCherryAccountSession'
 import { useCherryCloudPlans, useCherryCloudSubscribeReminder } from '@renderer/hooks/useCherryCloudPlans'
+import { useZhishuUserName } from '@renderer/hooks/useZhishuUserName'
 import { openCherryCloudAccountPortal } from '@renderer/services/cherryCloudAccountPortal'
 import { startCherryCloudSubscription } from '@renderer/services/cherryCloudSubscription'
 import { openSettingsTab } from '@renderer/services/mainWindowNavigation'
 import { formatQuotaPercent, getLowestRemainingPercent } from '@renderer/utils/cherryCloudQuota'
 import { isEmoji } from '@renderer/utils/naming'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { AppearanceMenu } from './layout/AppearanceMenu'
 import { NotificationCenterButton } from './NotificationCenter'
@@ -33,13 +35,17 @@ import { NotificationCenterButton } from './NotificationCenter'
 export function UserAccountPanel({
   onRequestClose,
   onNotificationsOpen,
+  accountSummary,
   children
 }: {
   onRequestClose?: () => void
   onNotificationsOpen?: () => void
+  /** A row shown first under the account (the Zhishu build puts the balance and top-up there). */
+  accountSummary?: ReactNode
   children?: ReactNode
 }) {
   const [userName] = usePreference('app.user.name')
+  const zhishuUserName = useZhishuUserName()
   const { t } = useTranslation()
   const avatar = useAvatar()
   const {
@@ -54,6 +60,8 @@ export function UserAccountPanel({
   const isGlobalEdition = useAppEdition() === 'global'
   const showSubscribeDot = useCherryCloudSubscribeReminder()
   const isCloudSignedIn = cloudStatus?.phase === 'signed-in'
+  // Zhishu Workbench has no Cherry Cloud account or subscription.
+  const showCloud = !isZhishuManaged()
 
   const {
     plansQuery: { data: plans, error: plansError, mutate: reloadPlans },
@@ -86,7 +94,7 @@ export function UserAccountPanel({
         : null
   const cloudSubtitleRole =
     isCloudSignedIn || isAuthorizing ? 'status' : cloudStatusLoadState === 'error' ? 'alert' : undefined
-  const accountDisplayName = userName || t('settings.profile.title')
+  const accountDisplayName = userName || zhishuUserName || t('settings.profile.title')
   const subscriptionLoading =
     cloudStatusLoadState === 'loading' || isAuthorizing || (isCloudSignedIn && !plans && !plansError)
   const subscriptionFailed =
@@ -207,7 +215,7 @@ export function UserAccountPanel({
         </span>
         <ColFlex className="min-w-0 flex-1 gap-0">
           <span className="truncate font-medium text-[13px] text-foreground leading-[18px]">{accountDisplayName}</span>
-          {cloudSubtitle && cloudSubtitle !== accountDisplayName ? (
+          {showCloud && cloudSubtitle && cloudSubtitle !== accountDisplayName ? (
             <span role={cloudSubtitleRole} className="truncate text-muted-foreground text-xs leading-4">
               {cloudSubtitle}
             </span>
@@ -215,7 +223,8 @@ export function UserAccountPanel({
         </ColFlex>
       </DropdownMenuItem>
       <DropdownMenuSeparator />
-      {activePaidPlan ? (
+      {accountSummary}
+      {!showCloud ? null : activePaidPlan ? (
         <HoverCard openDelay={150} closeDelay={120}>
           <HoverCardTrigger asChild>{subscriptionRow}</HoverCardTrigger>
           <HoverCardContent side="right" align="start" sideOffset={8} className="w-64">
@@ -245,7 +254,7 @@ export function UserAccountPanel({
       />
       <AppearanceMenu onRequestClose={onRequestClose} />
       {children}
-      {cloudHeaderAction ? (
+      {showCloud && cloudHeaderAction ? (
         <DropdownMenuItem
           className="h-8 min-h-8 gap-2 py-0"
           disabled={cloudHeaderAction.loading}

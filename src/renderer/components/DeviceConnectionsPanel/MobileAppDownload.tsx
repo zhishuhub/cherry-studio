@@ -9,6 +9,7 @@ import googlePlayLogo from '@renderer/assets/images/deviceConnections/google-pla
 import iosLogo from '@renderer/assets/images/deviceConnections/ios.svg'
 import { useAppEdition } from '@renderer/hooks/useAppEdition'
 import { ipcApi } from '@renderer/ipc'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 export function MobileAppDownload() {
   const { t } = useTranslation()
@@ -77,7 +78,7 @@ export function MobileAppDownload() {
             {platform === 'android' && (
               <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
                 <span>{t(url ? 'deviceConnections.download.scanApk' : label)}</span>
-                {edition === 'global' && (
+                {edition === 'global' && !isZhishuManaged() && (
                   <>
                     <span aria-hidden="true" className="h-3 border-s border-border" />
                     <Tooltip content={t('deviceConnections.download.googlePlay')} asChild>

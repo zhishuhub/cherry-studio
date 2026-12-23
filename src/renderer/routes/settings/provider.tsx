@@ -2,6 +2,8 @@ import { createFileRoute } from '@tanstack/react-router'
 import * as z from 'zod'
 
 import { ProviderSettingsPage } from '@renderer/pages/settings/ProviderSettings'
+import { ZhishuAccountSettings } from '@renderer/pages/settings/ZhishuSettings'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 export const providerSettingsSearchSchema = z.object({
   // The deep-link payload is a JSON-object string, but TanStack Router's default
@@ -17,5 +19,10 @@ export const providerSettingsSearchSchema = z.object({
 
 export const Route = createFileRoute('/settings/provider')({
   validateSearch: (search) => providerSettingsSearchSchema.parse(search),
-  component: ProviderSettingsPage
+  component: ProviderSettingsRoute
 })
+
+// Zhishu Workbench has a single locked provider: this section shows the signed-in account instead.
+function ProviderSettingsRoute() {
+  return isZhishuManaged() ? <ZhishuAccountSettings /> : <ProviderSettingsPage />
+}

@@ -28,6 +28,7 @@ import {
 } from '@cherrystudio/ui'
 import { loggerService } from '@logger'
 import { openExternalWebsite } from '@renderer/services/website'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { SearchSelectionAction } from '@shared/types/selection'
 
 const logger = loggerService.withContext('SelectionActionSearchModal')
@@ -199,7 +200,7 @@ const SelectionActionSearchModal: FC<SelectionActionSearchModalProps> = ({
   const handleTest = () => {
     const customUrl = form.getValues('customUrl')
     if (customUrl) {
-      const testUrl = customUrl.replace('{{queryString}}', 'cherry studio')
+      const testUrl = customUrl.replace('{{queryString}}', isZhishuManaged() ? 'zhishu' : 'cherry studio')
       void openExternalWebsite(testUrl)
     }
   }

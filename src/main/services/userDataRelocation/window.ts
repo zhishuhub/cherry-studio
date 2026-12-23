@@ -6,6 +6,7 @@ import { application } from '@application'
 import { loggerService } from '@logger'
 import { isDev, isMac } from '@main/core/platform'
 import { validateSender } from '@main/core/security/validateSender'
+import { APP_DISPLAY_NAME } from '@shared/data/presets/zhishu'
 import {
   type RelocationProgress,
   type RelocationStage,
@@ -95,7 +96,7 @@ export function openUserDataRelocationWindow(options: OpenRelocationWindowOption
     minimizable: true,
     show: false,
     autoHideMenuBar: true,
-    title: 'Cherry Studio',
+    title: APP_DISPLAY_NAME,
     webPreferences: {
       preload: join(__dirname, '../preload/simplest.js'),
       partition: 'user-data-relocation-window',

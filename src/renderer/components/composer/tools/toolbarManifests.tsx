@@ -1,6 +1,8 @@
 import type { TFunction } from 'i18next'
 import { FileSearch, Globe, Image, Mic, Paperclip, Pointer, Zap } from 'lucide-react'
 
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+
 import { type ComposerToolScope, type ToolComposerToolbarContribution, TopicType } from './types'
 
 interface ComposerToolbarManifestDefinition {
@@ -96,7 +98,8 @@ const COMPOSER_TOOLBAR_MANIFESTS: ComposerToolbarManifestDefinition[] = [
   ATTACHMENT_TOOLBAR_MANIFEST,
   GENERATE_IMAGE_TOOLBAR_MANIFEST,
   WEB_SEARCH_TOOLBAR_MANIFEST,
-  KNOWLEDGE_BASE_TOOLBAR_MANIFEST,
+  // The Zhishu build hides the knowledge base.
+  ...(isZhishuManaged() ? [] : [KNOWLEDGE_BASE_TOOLBAR_MANIFEST]),
   DICTATION_TOOLBAR_MANIFEST,
   QUICK_PHRASES_TOOLBAR_MANIFEST,
   PERMISSION_MODE_TOOLBAR_MANIFEST

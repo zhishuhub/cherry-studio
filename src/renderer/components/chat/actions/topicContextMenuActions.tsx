@@ -32,6 +32,7 @@ import SidebarShortcutIcon from '@renderer/components/icons/SidebarShortcutIcon'
 import { OpenInNewWindowIcon } from '@renderer/components/icons/WindowIcons'
 import type { Topic } from '@renderer/types/topic'
 import type { TopicTabPosition } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 export type TopicExportMenuOptions = Record<
   | 'docx'
@@ -310,7 +311,9 @@ const items: ActionDescriptor<TopicActionContext>[] = [
     icon: () => <Database size={14} />,
     group: 'share',
     order: 60,
-    surface: 'menu'
+    surface: 'menu',
+    // The Zhishu build hides the knowledge base.
+    availability: () => !isZhishuManaged()
   },
   {
     id: 'topic.export',

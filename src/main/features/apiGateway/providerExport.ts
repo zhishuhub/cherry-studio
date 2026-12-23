@@ -1,5 +1,6 @@
 import { modelService } from '@data/services/ModelService'
 import { providerService } from '@data/services/ProviderService'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import type { Model } from '@shared/data/types/model'
 import type { ApiKeyEntry, AuthConfig, Provider } from '@shared/data/types/provider'
 
@@ -112,7 +113,11 @@ function projectModel(model: Model): ProviderExportModel {
 
 /** Build the versioned credential-bearing payload a paired mobile device can import. */
 export function getProviderExportPayload(): ProviderExportPayload {
-  const providers = providerService.list({ enabled: true }).map<ProviderExportEntry>((provider) => ({
+  // The Zhishu build shows one provider, so the phone gets that one only.
+  const enabled = providerService
+    .list({ enabled: true })
+    .filter((provider) => !isZhishuManaged() || provider.id === ZHISHU_PROVIDER_ID)
+  const providers = enabled.map<ProviderExportEntry>((provider) => ({
     id: provider.id,
     presetProviderId: provider.presetProviderId,
     name: provider.name,

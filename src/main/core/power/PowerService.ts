@@ -12,6 +12,7 @@ import {
   ServicePhase
 } from '@main/core/lifecycle'
 import { isLinux, isMac, isWin } from '@main/core/platform'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 
 const logger = loggerService.withContext('PowerService')
 
@@ -285,7 +286,7 @@ export class PowerService extends BaseService {
       // observes the event and does NOT hold the OS — this is what makes the Windows
       // path a real barrier, symmetric with preventDefault() on macOS/Linux. Must be
       // called after the listener is attached (the listener is what installs the hook).
-      ElectronShutdownHandler.blockShutdown('Cherry Studio is finishing background work')
+      ElectronShutdownHandler.blockShutdown(`${APP_LATIN_NAME} is finishing background work`)
 
       this.registerDisposable(() => {
         if (!shutdownHookWindow.isDestroyed()) shutdownHookWindow.destroy()

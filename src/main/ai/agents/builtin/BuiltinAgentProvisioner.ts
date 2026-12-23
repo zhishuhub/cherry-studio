@@ -11,6 +11,7 @@ import path from 'path'
 
 import { loggerService } from '@logger'
 import { toAsarUnpackedPath } from '@main/utils/asar'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import {
   type BuiltinAgentDefinition,
@@ -41,6 +42,14 @@ const LEGACY_STOCK_SOUL_SHA256_BY_SIZE: ReadonlyMap<number, ReadonlySet<string>>
   [321, new Set(['6aeb1da6822e43670bed8a683ecc22194a1517b9c377988c1f77d48d872618e8'])]
 ])
 
+/** SHA-256 by byte size of memory/FACT.md exactly as earlier Zhishu builds copied it. */
+const ZHISHU_STALE_STOCK_FACT_SHA256_BY_SIZE: ReadonlyMap<number, string> = new Map([
+  // Points at the dropped `cherry-assistant-guide` skill.
+  [495, '597dec9dab81d1fa5b9cc1367dea89a1c1e65a06302ebfb58f803c89f9433c59'],
+  // Calls product_info by its old server name, `mcp__assistant__product_info`.
+  [449, '77451460b44505cc6b239348d5a582a1b48a8e0fd2e0eb5bb1c40b36f0bd01ec']
+])
+
 function sha256(buffer: Buffer): string {
   return createHash('sha256').update(buffer).digest('hex')
 }
@@ -60,6 +69,15 @@ export function getBuiltinAgentPluginDirectory(builtinRole: string): string | un
   return pluginDirectory
 }
 
+/** Copies a bundled template file; the Zhishu build swaps the upstream product name in Markdown for its own. */
+function copyTemplateFileSync(src: string, dest: string): void {
+  if (!isZhishuManaged() || !src.endsWith('.md')) {
+    fs.copyFileSync(src, dest)
+    return
+  }
+  fs.writeFileSync(dest, fs.readFileSync(src, 'utf-8').replaceAll('Cherry Studio', 'Zhishu Workbench'))
+}
+
 /**
  * Recursively copy files that do not already exist, creating target dirs as needed.
  */
@@ -71,9 +89,19 @@ function copyMissingDirSync(src: string, dest: string): void {
     if (entry.isDirectory()) {
       copyMissingDirSync(srcPath, destPath)
     } else if (!fs.existsSync(destPath)) {
-      fs.copyFileSync(srcPath, destPath)
+      copyTemplateFileSync(srcPath, destPath)
     }
   }
+}
+
+/** Refreshes an untouched stock FACT.md; any user or memory-tool edit changes its bytes and is kept. */
+function replaceStaleStockFact(srcMemoryDir: string, destMemoryDir: string): void {
+  const destFile = path.join(destMemoryDir, 'FACT.md')
+  const destStat = fs.existsSync(destFile) ? fs.lstatSync(destFile) : undefined
+  const staleHash = destStat?.isFile() ? ZHISHU_STALE_STOCK_FACT_SHA256_BY_SIZE.get(destStat.size) : undefined
+  if (!staleHash || sha256(fs.readFileSync(destFile)) !== staleHash) return
+  copyTemplateFileSync(path.join(srcMemoryDir, 'FACT.md'), destFile)
+  logger.info('Replaced stale bundled FACT.md with the current stock file', { destFile })
 }
 
 export { loadBuiltinAgentDefinition } from './builtinAgentDefinition'
@@ -116,7 +144,7 @@ export async function provisionBuiltinAgent(
       const destStat = fs.existsSync(destFile) ? fs.lstatSync(destFile) : undefined
       const shouldInitialize = !destStat || (destStat.isFile() && destStat.size === 0)
       if (shouldInitialize) {
-        fs.copyFileSync(srcFile, destFile)
+        copyTemplateFileSync(srcFile, destFile)
         continue
       }
 
@@ -139,6 +167,7 @@ export async function provisionBuiltinAgent(
     const destMemoryDir = path.join(agentDataPath, 'memory')
     if (fs.existsSync(srcMemoryDir)) {
       copyMissingDirSync(srcMemoryDir, destMemoryDir)
+      if (isZhishuManaged()) replaceStaleStockFact(srcMemoryDir, destMemoryDir)
     }
 
     return definition

@@ -34,6 +34,7 @@ import SidebarShortcutIcon from '@renderer/components/icons/SidebarShortcutIcon'
 import { OpenInNewWindowIcon } from '@renderer/components/icons/WindowIcons'
 import type { AgentSessionEntity } from '@shared/data/api/schemas/agentSessions'
 import type { TopicTabPosition } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 export type SessionExportMenuOptions = Record<
   | 'docx'
@@ -276,7 +277,8 @@ const items: ActionDescriptor<SessionActionContext>[] = [
     id: 'session.save-knowledge',
     commandId: 'session.save-knowledge',
     availability: ({ supported }) => ({
-      visible: supported?.has('session.save-knowledge') === true
+      // The Zhishu build hides the knowledge base.
+      visible: supported?.has('session.save-knowledge') === true && !isZhishuManaged()
     }),
     label: ({ t }) => t('chat.save.topic.knowledge.menu_title'),
     icon: () => <Database size={14} />,

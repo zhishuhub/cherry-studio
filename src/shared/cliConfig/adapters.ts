@@ -1,6 +1,7 @@
 import { stringify as stringifyToml } from 'smol-toml'
 import { type Document, isMap, isScalar } from 'yaml'
 
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { Provider } from '@shared/data/types/provider'
 import { CodeCli, normalizeDeepSeekHarnessSettings } from '@shared/types/codeCli'
 import { formatApiHost } from '@shared/utils/api'
@@ -23,7 +24,9 @@ import {
   HERMES_ENDPOINTS,
   MINIMAX_ENDPOINTS,
   OPEN_CODE_ENDPOINTS,
-  PI_ENDPOINTS
+  PI_ENDPOINTS,
+  ZHISHU_CODEX_PROVIDER_ID,
+  ZHISHU_CODEX_PROVIDER_NAME
 } from './constants'
 import { copilotAdapter } from './copilot'
 import { parseDotenv, renderDotenvFile } from './dotenv'
@@ -410,25 +413,25 @@ const codexAdapter: CliConfigAdapter = {
     }
     const read = await readConfigFilesForDraft(reader, this.targets, args.files)
     const config = readAndParseDraftFile('codex-config', parseTomlOrThrow, args.files, read)
-    const auth = readAndParseDraftFile('codex-auth', parseJsonOrThrow, args.files, read)
     const providerName = cliProviderKeyName(provider)
-    return [
-      makeDraftFile(
-        'codex-config',
-        stringifyToml(
-          buildCodexConfig(
-            config,
-            { baseUrl: responsesUrl, providerName, model },
-            {
-              ...configBlob,
-              contextWindow: modelRecord?.contextWindow
-            }
-          )
-        ),
-        read
+    const configFile = makeDraftFile(
+      'codex-config',
+      stringifyToml(
+        buildCodexConfig(
+          config,
+          { baseUrl: responsesUrl, providerName, model, apiKey },
+          {
+            ...configBlob,
+            contextWindow: modelRecord?.contextWindow
+          }
+        )
       ),
-      makeDraftFile('codex-auth', renderJsonFile(buildCodexAuthConfig(auth, apiKey)), read)
-    ]
+      read
+    )
+    // The Zhishu build keeps the key in config.toml (see buildCodexConfig) and never writes auth.json.
+    if (isZhishuManaged()) return [configFile]
+    const auth = readAndParseDraftFile('codex-auth', parseJsonOrThrow, args.files, read)
+    return [configFile, makeDraftFile('codex-auth', renderJsonFile(buildCodexAuthConfig(auth, apiKey)), read)]
   },
   assertCredentials(context) {
     if (!context.apiKey) throw new Error('Codex config is missing the API key')
@@ -440,20 +443,26 @@ const codexAdapter: CliConfigAdapter = {
   },
   updateDraftConfig(files, connection, configBlob) {
     const config = parseTomlOrThrow(getDraftFile(files, 'codex-config')?.content ?? '')
-    const auth = parseJsonOrThrow(getDraftFile(files, 'codex-auth')?.content ?? '')
     const providerKey = stringValue(config.model_provider)
-    const providerName = providerNameFromKey(providerKey, 'Codex model_provider')
+    const providerName =
+      isZhishuManaged() && providerKey === ZHISHU_CODEX_PROVIDER_ID
+        ? ZHISHU_CODEX_PROVIDER_NAME
+        : providerNameFromKey(providerKey, 'Codex model_provider')
     const nextConfig = buildCodexConfig(
       config,
       {
         baseUrl: requireDraftValue(connection.baseUrl, 'Codex base URL'),
         providerName,
-        model: requireDraftValue(connection.model, 'Codex model')
+        model: requireDraftValue(connection.model, 'Codex model'),
+        apiKey: connection.apiKey
       },
       configBlob
     )
+    const nextFiles = replaceDraftContent(files, 'codex-config', stringifyToml(nextConfig))
+    if (isZhishuManaged()) return nextFiles
+    const auth = parseJsonOrThrow(getDraftFile(files, 'codex-auth')?.content ?? '')
     return replaceDraftContent(
-      replaceDraftContent(files, 'codex-config', stringifyToml(nextConfig)),
+      nextFiles,
       'codex-auth',
       connection.apiKey ? renderJsonFile(buildCodexAuthConfig(auth, connection.apiKey)) : renderJsonFile(auth)
     )
@@ -461,7 +470,8 @@ const codexAdapter: CliConfigAdapter = {
   async buildClearFiles(reader) {
     const read = await reader(this.targets)
     const existing = readValidatedTomlOrNull('codex-config', read, 'Codex config')
-    const existingAuth = readValidatedJsonOrNull('codex-auth', read, 'Codex auth')
+    // auth.json is never Zhishu's to clear: its key lives in config.toml.
+    const existingAuth = isZhishuManaged() ? null : readValidatedJsonOrNull('codex-auth', read, 'Codex auth')
     const files: CliConfigWriteFile[] = []
     if (existing) {
       const next: Record<string, any> = {}
@@ -473,6 +483,7 @@ const codexAdapter: CliConfigAdapter = {
       for (const key of CODEX_CHERRY_MODEL_KEYS) delete next[key]
       if (next.model_providers && typeof next.model_providers === 'object') {
         next.model_providers = omitKeysByPrefix(next.model_providers as Record<string, any>, CHERRY_PROVIDER_PREFIX)
+        if (isZhishuManaged()) delete next.model_providers[ZHISHU_CODEX_PROVIDER_ID]
       }
       files.push({ target: 'codex-config', content: stringifyToml(next) })
     }
@@ -486,12 +497,13 @@ const codexAdapter: CliConfigAdapter = {
   },
   extractConnection(files) {
     const config = parseTomlOrThrow(getDraftFile(files, 'codex-config')?.content ?? '')
-    const auth = parseJsonOrThrow(getDraftFile(files, 'codex-auth')?.content ?? '')
     const providerKey = stringValue(config.model_provider)
     const provider = providerKey ? asRecord(asRecord(config.model_providers)[providerKey]) : {}
     return {
       baseUrl: stringValue(provider.base_url),
-      apiKey: stringValue(auth.OPENAI_API_KEY),
+      apiKey: isZhishuManaged()
+        ? stringValue(provider.experimental_bearer_token)
+        : stringValue(parseJsonOrThrow(getDraftFile(files, 'codex-auth')?.content ?? '').OPENAI_API_KEY),
       model: stringValue(config.model)
     }
   },

@@ -38,6 +38,7 @@ import { AGENT_CREATE_TOOL_NAME, ASSISTANT_CREATE_TOOL_NAME, CONFIG_UPDATE_TOOL_
 import { COMPUTER_USE_TOOL_GROUP } from '@shared/ai/computerUseTools'
 import { CHERRY_MCP_SERVER } from '@shared/ai/tools/cherryToolIdentity'
 import { AGENT_TYPES, type AgentEntity, type AgentType } from '@shared/data/api/schemas/agents'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 const APP_HOST_TOOL_SET = new Set<string>(APP_HOST_TOOL_NAMES)
 const DOCTOR_TOOL_SET = new Set<string>(DOCTOR_TOOL_NAMES)
@@ -89,12 +90,17 @@ const DEFAULT_CAPABILITIES: AgentCapabilities = {
   createResources: true
 }
 
+/** The Zhishu build takes feedback on its site, so its assistant neither diagnoses the app nor prepares reports. */
+const ZHISHU_ASSISTANT_TOOL_NAMES = DEFAULT_ASSISTANT_TOOL_NAMES.filter(
+  (name) => name !== 'diagnose' && name !== 'prepare_diagnostic_report'
+)
+
 const CAPABILITIES_BY_ROLE: Record<BuiltinAgentRole, AgentCapabilities> = {
   [BUILTIN_AGENT_ROLE.ASSISTANT]: {
     environment: 'open',
     allKnowledgeBases: true,
     createResources: false,
-    hostTools: { runtimes: AGENT_TYPES }
+    hostTools: { ...(isZhishuManaged() && { tools: ZHISHU_ASSISTANT_TOOL_NAMES }), runtimes: AGENT_TYPES }
   },
   [BUILTIN_AGENT_ROLE.SUPPORT]: {
     environment: 'sealed',
@@ -118,7 +124,8 @@ const CAPABILITIES_BY_ROLE: Record<BuiltinAgentRole, AgentCapabilities> = {
     // Runs headless inside the System Doctor panel: reads through diagnose + the doctor tools on `app`,
     // writes only through bounded proposals the user applies from the panel.
     hostTools: {
-      tools: ['diagnose', 'product_info'],
+      // `diagnose` probes Cherry's own servers and account.
+      tools: isZhishuManaged() ? ['product_info'] : ['diagnose', 'product_info'],
       runtimes: ['pi-durable'],
       files: false,
       doctor: true

@@ -11,6 +11,7 @@ import { isSandboxSafeEnvKey, type SandboxPolicy } from '@main/ai/toolApproval/s
 import { isLinux, isWin } from '@main/core/platform'
 import { t } from '@main/i18n'
 import { isSameOrInside } from '@main/utils/file'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 
 const SANDBOX_PROBE_TIMEOUT_MS = 5_000
 
@@ -201,7 +202,7 @@ export function assertSandboxSettingsUnchanged(loaded: OperationResult<ClaudeLoa
 export const SANDBOX_PROMPT_GUIDANCE = [
   '## Bash Sandbox',
   'Bash commands run in a sandbox: they can reach only allowed network hosts, can write only to the workspace, the Agent data directory and the temp directory, and can read little of the home directory. A blocked file access fails with an error such as "Operation not permitted" or "Read-only file system".',
-  "If a command the user's request needs is blocked, run it again with `dangerouslyDisableSandbox: true`; Cherry Studio asks the user to approve that call, so do not ask in chat first. Do not use other tools to work around the sandbox."
+  `If a command the user's request needs is blocked, run it again with \`dangerouslyDisableSandbox: true\`; ${APP_LATIN_NAME} asks the user to approve that call, so do not ask in chat first. Do not use other tools to work around the sandbox.`
 ].join('\n')
 
 const VIOLATIONS_BLOCK = /<sandbox_violations>([\s\S]*?)<\/sandbox_violations>/g
@@ -220,7 +221,7 @@ export function sandboxEscapeGuidance(output: string): string | undefined {
   return (
     `The sandbox blocked network access to ${hosts.join(', ')}. ` +
     `If the user's request needs ${target}, run the same command again with \`dangerouslyDisableSandbox: true\`; ` +
-    'Cherry Studio asks the user to approve that call, so do not ask in chat first. ' +
+    `${APP_LATIN_NAME} asks the user to approve that call, so do not ask in chat first. ` +
     '`allowed_domains` cannot widen network access in this session, and other tools must not be used to work around the block. ' +
     `If the request does not need ${target}, tell the user instead.`
   )

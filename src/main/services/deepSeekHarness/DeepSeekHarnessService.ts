@@ -12,9 +12,11 @@ import { BaseService, DependsOn, Injectable, Phase, ServicePhase } from '@main/c
 import { isWin } from '@main/core/platform'
 import { getGatewayModelCatalog } from '@main/features/apiGateway/utils/models'
 import { t } from '@main/i18n'
+import { zhishuAccountService } from '@main/services/zhishu/ZhishuAccountService'
 import { createOutputTail, executeCommand } from '@main/utils/processRunner'
 import { getRawShellEnv, refreshShellEnv } from '@main/utils/shellEnv'
 import { DataApiError, ErrorCode } from '@shared/data/api/errors'
+import { APP_DISPLAY_NAME, isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import { parseUniqueModelId, type Model, type UniqueModelId, UniqueModelIdSchema } from '@shared/data/types/model'
 import type { BinaryAvailability } from '@shared/types/binary'
 import {
@@ -271,7 +273,7 @@ export class DeepSeekHarnessService extends BaseService {
             route: DEEPSEEK_HARNESS_GATEWAY_ROUTE,
             credentialRef: GATEWAY_CREDENTIAL_REF,
             credentialValue: lease.apiKey,
-            displayName: 'Cherry Studio Unified Gateway',
+            displayName: `${APP_DISPLAY_NAME} Unified Gateway`,
             protocol: 'openai-completions',
             baseUrl: `${lease.baseUrl}/v1`,
             model: target.model,
@@ -478,14 +480,24 @@ export class DeepSeekHarnessService extends BaseService {
   private resolveModel(uniqueModelId: UniqueModelId) {
     const { providerId, modelId } = parseUniqueModelId(UniqueModelIdSchema.parse(uniqueModelId))
     const provider = providerService.getByProviderId(providerId)
+    // The Zhishu build runs on the site's DeepSeek key, whose group can hold models the account's own list lacks.
+    const zhishu = isZhishuManaged() && providerId === ZHISHU_PROVIDER_ID
     let model: Model
     try {
       model = modelService.getByKey(providerId, modelId)
     } catch (error) {
-      if (error instanceof DataApiError && error.code === ErrorCode.NOT_FOUND) {
-        throw new Error(t('deepseek_harness.model_unavailable'))
+      if (!(error instanceof DataApiError && error.code === ErrorCode.NOT_FOUND)) throw error
+      if (!zhishu) throw new Error(t('deepseek_harness.model_unavailable'))
+      model = {
+        id: uniqueModelId,
+        providerId,
+        apiModelId: modelId,
+        name: modelId,
+        capabilities: [],
+        supportsStreaming: true,
+        isEnabled: true,
+        isHidden: false
       }
-      throw error
     }
     if (!provider.isEnabled || !model.isEnabled) throw new Error('The selected DeepSeek Harness model is disabled')
     if (isNonChatModel(model)) throw new Error('The selected DeepSeek Harness model must support chat')
@@ -505,14 +517,18 @@ export class DeepSeekHarnessService extends BaseService {
     }
     const { protocol, baseUrl } = resolveDeepSeekHarnessEndpoint(provider, model)
     const { route, credentialRef } = createDeepSeekHarnessDirectIdentity(provider.id, protocol)
-    const apiKey = providerService.getApiKeys(provider.id, { enabled: true })[0]?.key
+    // The Zhishu build runs on the site's DeepSeek key, so DeepSeek spend is counted apart.
+    const apiKey =
+      isZhishuManaged() && provider.id === ZHISHU_PROVIDER_ID
+        ? (await zhishuAccountService.getToolKey('deepseek')).apiKey
+        : providerService.getApiKeys(provider.id, { enabled: true })[0]?.key
     if (!apiKey && !provider.authOptional) throw new Error(`Provider ${provider.id} has no enabled API key`)
 
     return {
       route,
       credentialRef,
       credentialValue: apiKey ?? NO_KEY_PLACEHOLDER,
-      displayName: `Cherry Studio: ${provider.name}`,
+      displayName: `${APP_DISPLAY_NAME}: ${provider.name}`,
       protocol,
       baseUrl,
       model,

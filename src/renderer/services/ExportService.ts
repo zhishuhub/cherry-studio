@@ -41,6 +41,7 @@ import {
   getToolCitationExport
 } from '@renderer/utils/message/find'
 import { getTopicMessages } from '@renderer/utils/message/getTopicMessages'
+import { APP_DISPLAY_NAME, isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { ContentHash } from '@shared/data/types/file'
 import type { OutputFor } from '@shared/ipc/types'
 import { AbsoluteFilePathSchema, type FileVersion } from '@shared/types/file'
@@ -1360,7 +1361,7 @@ export const exportMarkdownToJoplin = async (
       body: JSON.stringify({
         title: title,
         body: content,
-        source: 'Cherry Studio'
+        source: APP_DISPLAY_NAME
       })
     })
 
@@ -1429,7 +1430,8 @@ export const exportMarkdownToSiyuan = async (title: string, content: string): Pr
     }
 
     // 确保根路径以/开头
-    const rootPath = siyuanRootPath?.startsWith('/') ? siyuanRootPath : `/${siyuanRootPath || 'CherryStudio'}`
+    const defaultRoot = isZhishuManaged() ? 'ZhishuStudio' : 'CherryStudio'
+    const rootPath = siyuanRootPath?.startsWith('/') ? siyuanRootPath : `/${siyuanRootPath || defaultRoot}`
     const renderedRootPath = await renderSprigTemplate(siyuanApiUrl, siyuanToken, rootPath)
     // 创建文档
     const docTitle = `${title.replace(/[#|\\^\\[\]]/g, '')}`

@@ -29,6 +29,7 @@ import { useSessionBrowserTabMenu } from '@renderer/components/useSessionBrowser
 import { agentBrowserRuntimeService as browserRuntime } from '@renderer/services/AgentBrowserRuntimeService'
 import { getFileIconName } from '@renderer/utils/fileIconName'
 import { cn } from '@renderer/utils/style'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { AgentResourceHeaderProvider, HeaderSlotContext, useResourceTabPrefix } from './AgentResourceHeaderSlot'
 import { useAgentWorkbench, WorkbenchToolIcon, type WorkbenchOpenTab } from './AgentWorkbenchContext'
@@ -447,7 +448,7 @@ function WorkbenchGroupPaneInner({
                   const openTab = tabMap.get(key)
                   if (!openTab) return []
                   const terminalNewItem: MenuAction[] =
-                    openTab.kind === 'terminal' || openTab.kind === 'terminal-empty'
+                    !isZhishuManaged() && (openTab.kind === 'terminal' || openTab.kind === 'terminal-empty')
                       ? [
                           {
                             type: 'command',

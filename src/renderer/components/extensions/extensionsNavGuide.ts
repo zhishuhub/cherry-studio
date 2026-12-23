@@ -2,6 +2,7 @@ import { dataApiService } from '@data/DataApiService'
 import { preferenceService } from '@data/PreferenceService'
 import type { GuideEligibilityResult, SpotlightOnboardingGuide } from '@renderer/components/onboarding'
 import { ipcApi } from '@renderer/ipc'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { McpServer } from '@shared/data/types/mcpServer'
 import type { PluginCatalogItem } from '@shared/ipc/schemas/plugin'
 import { isBuiltinMcpServerName } from '@shared/utils/mcp'
@@ -37,6 +38,8 @@ export function hasPersistedExtensionsForNavGuide({
 }
 
 export async function checkExtensionsNavGuideEligibility(): Promise<GuideEligibilityResult> {
+  // The Zhishu build has the site's skill square behind this entry, which the guide does not describe.
+  if (isZhishuManaged()) return 'ineligible'
   const [mcpResult, skillsResult, pluginsResult, sourcesResult] = await Promise.allSettled([
     dataApiService.get('/mcp-servers'),
     dataApiService.get('/skills'),

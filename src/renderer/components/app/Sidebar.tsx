@@ -11,6 +11,7 @@ import { useSidebarShortcuts } from '@renderer/hooks/useSidebarShortcuts'
 import { toast } from '@renderer/services/toast'
 import { createSidebarShortcutTarget, SIDEBAR_SHORTCUT_PROVIDER_IDS } from '@renderer/utils/sidebar'
 import { createSidebarShortcutId, type SidebarShortcutItem } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { AppUpdateButton } from '../layout/ShellTabBarActions'
 import { useAccountTrigger, UserAccountMenu } from '../layout/UserAccountMenu'
@@ -216,7 +217,8 @@ export default function Sidebar({
     fixedEntry,
     emptyHint: t('sidebar.empty_hint', { launchpad: t('title.launchpad') }),
     user,
-    userAction: layout === 'full' ? <AppUpdateButton placement="top" /> : undefined,
+    // Zhishu Workbench shows its update button in the tab bar at every sidebar width.
+    userAction: layout === 'full' && !isZhishuManaged() ? <AppUpdateButton placement="top" /> : undefined,
     renderUserTrigger,
     onEntriesReorder: handleReorder
   }

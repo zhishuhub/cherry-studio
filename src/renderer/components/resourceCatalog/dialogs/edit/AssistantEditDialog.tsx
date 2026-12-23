@@ -37,6 +37,7 @@ import {
   initialAssistantFormState
 } from '@renderer/utils/resourceCatalog'
 import { AGENT_PROMPT } from '@shared/ai/prompts'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { DEFAULT_ASSISTANT_SETTINGS, MAX_TOOL_CALLS, MIN_TOOL_CALLS } from '@shared/data/types/assistant'
 import {
   MAX_COMPRESS_THRESHOLD_PERCENT,
@@ -112,7 +113,13 @@ type AssistantEditFormValues = {
 
 const logger = loggerService.withContext('AssistantEditDialog')
 const UI_DEFAULT_MAX_TOKENS = 4096
-const ASSISTANT_SUB_PAGES = new Set<EditSubPage>(['prompt', 'knowledge', 'mcp', 'context'])
+// The Zhishu build hides the knowledge base.
+const ASSISTANT_SUB_PAGES = new Set<EditSubPage>([
+  'prompt',
+  ...(isZhishuManaged() ? [] : (['knowledge'] as const)),
+  'mcp',
+  'context'
+])
 
 // The prototype lists the default (auto) first and disabled last.
 const MCP_MODE_ORDER: AssistantFormState['mcpMode'][] = ['auto', 'manual', 'disabled']
@@ -623,13 +630,15 @@ function AssistantSettingsCards({
   return (
     <div className="flex flex-col gap-5">
       <SettingsSection title={t('library.config.dialogs.edit.section.capabilities')}>
-        <SettingsRow label={labels.knowledge}>
-          <SettingsLinkButton
-            label={labels.knowledge}
-            summary={countSummary(t, 'linked', linkedBases, bases.length)}
-            onClick={() => onOpen('knowledge')}
-          />
-        </SettingsRow>
+        {!isZhishuManaged() && (
+          <SettingsRow label={labels.knowledge}>
+            <SettingsLinkButton
+              label={labels.knowledge}
+              summary={countSummary(t, 'linked', linkedBases, bases.length)}
+              onClick={() => onOpen('knowledge')}
+            />
+          </SettingsRow>
+        )}
         <SettingsRow label={labels.mcp}>
           <SegmentedControl<AssistantFormState['mcpMode']>
             size="sm"

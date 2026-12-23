@@ -83,6 +83,7 @@ import {
 import { LocalAgentTurnUsageSchema } from '@shared/ai/localAgentUsage'
 import type { ToolTerminalDelta } from '@shared/ai/messageProjection'
 import { NativeQuestionReplySchema } from '@shared/ai/nativeInteraction'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import {
   buildCherryProviderMetadata,
   type AgentTaskEventPartData,
@@ -2824,7 +2825,8 @@ export class AcpConnection extends LocalConnection {
       nativeSessionId,
       model,
       reportedAt: Date.now(),
-      correlation: this.gatewayLease ? 'gateway' : 'unknown',
+      // Zhishu launches reach the site directly, so no gateway record owns their usage.
+      correlation: this.gatewayLease && !isZhishuManaged() ? 'gateway' : 'unknown',
       usage: {
         inputTokens: usage.inputTokens,
         outputTokens: usage.outputTokens,

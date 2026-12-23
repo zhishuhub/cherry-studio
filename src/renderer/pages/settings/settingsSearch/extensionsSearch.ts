@@ -1,3 +1,5 @@
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+
 import type { SettingsSearchSection } from './types'
 
 /**
@@ -6,7 +8,7 @@ import type { SettingsSearchSection } from './types'
  * Kept separate from `settingsSearchSections` so the settings sidebar index stays 1:1
  * with `settingsMenu`.
  */
-export const extensionsSearchSections: readonly SettingsSearchSection[] = [
+const allSections: readonly SettingsSearchSection[] = [
   {
     route: '/app/marketplace',
     sectionTitleKey: 'extensions.title',
@@ -47,3 +49,8 @@ export const extensionsSearchSections: readonly SettingsSearchSection[] = [
     ]
   }
 ]
+
+// The Zhishu build shows the site's skill square there; installed skills and MCP tools are in its settings menu.
+export const extensionsSearchSections: readonly SettingsSearchSection[] = isZhishuManaged()
+  ? [{ route: '/app/marketplace', sectionTitleKey: 'zhishu.skills.title', entries: [] }]
+  : allSections

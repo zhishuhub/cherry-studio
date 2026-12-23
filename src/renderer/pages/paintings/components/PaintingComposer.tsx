@@ -1,5 +1,5 @@
 import { BookOpen, Settings2 } from 'lucide-react'
-import { type FC, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type FC, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button, Popover, PopoverContent, PopoverTrigger, SegmentedControl, Tooltip } from '@cherrystudio/ui'
@@ -44,7 +44,7 @@ import { imageExts, toSafeFileUrl } from '@shared/utils/file'
 import { isEditImageModel } from '@shared/utils/model'
 
 import { type BaseConfigItem, isOptionsConfigItem } from '../form/baseConfigItem'
-import { controlValue, finiteParamNumberOr, optionalFiniteNumber } from '../form/fieldValue'
+import { controlValue, finiteNumberOr, finiteParamNumberOr, optionalFiniteNumber } from '../form/fieldValue'
 import { imageGenerationToFields } from '../form/imageGenerationToFields'
 import { SIZE_PREVIEW_KEYS, sizeOptionLabel } from '../form/paintingSize'
 import { resolveOptions, resolveOptionValue } from '../form/resolveOptions'
@@ -57,11 +57,15 @@ import { computeModeSwitchPatch } from '../utils/computeModelFieldReset'
 import { supportsImageRequestTimeout } from '../utils/imageGenerationTimeout'
 import { supportsMaskedEditing } from '../utils/paintingMask'
 import { tabToImageGenerationMode } from '../utils/paintingProviderMode'
+import { isZhishuPainting } from '../utils/zhishuPainting'
 import { PaintingImageAddButton, PaintingImageGallery } from './PaintingImageGallery'
 import { PaintingMaskEditorDialog } from './PaintingMaskEditorDialog'
 import PaintingModelSelector from './PaintingModelSelector'
 import { PaintingPromptPresetsDialog } from './PaintingPromptPresetsDialog'
 import PaintingSettings from './PaintingSettings'
+
+// Zhishu build only: what the next run takes from the image vouchers, loaded on demand.
+const ZhishuImageCreditHint = lazy(() => import('./ZhishuImageCreditHint'))
 
 const PAINTING_MANAGED_TOKEN_KINDS: readonly ComposerDraftToken['kind'][] = ['file']
 // Edit-image models render their inputs via the top reference-image tray, not file
@@ -292,7 +296,9 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
     couldAddImageFile && !!support?.modes && !support.modes.generate && Object.keys(support.modes).length > 0
   // Models declaring both modes get a Generate / Upscale switch. Upscaling enlarges the
   // input image directly, so it needs an image but no prompt.
-  const canToggleUpscale = !!support?.modes?.generate && !!support.modes.upscale
+  // The Zhishu site turns banana requests into plain image generation or editing, so it can't upscale.
+  const canToggleUpscale =
+    !!support?.modes?.generate && !!support.modes.upscale && !isZhishuPainting(painting.providerId)
   const upscaleActive = painting.mode === 'upscale' && !!support?.modes?.upscale
   // Gate on the composer's own `files` — the chips the user sees in the image tray.
   // `painting.inputFiles` is NOT usable here: inputs are materialized at generate time
@@ -361,7 +367,8 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
   const maskBaseUrl = firstImage?.path
     ? toSafeFileUrl(firstImage.path, firstImage.ext.replace(/^\./, '').toLowerCase() || null)
     : undefined
-  const maskSupported = supportsMaskedEditing(painting.model, provider, model)
+  // The site does not forward a mask: the edit would ignore the painted area and still be charged.
+  const maskSupported = !isZhishuPainting(painting.providerId) && supportsMaskedEditing(painting.model, provider, model)
   const maskEditable = !upscaleActive && !!maskBaseUrl && maskSupported
   const hasMask = !!painting.maskDataUrl
   const isSvgOutput =
@@ -441,7 +448,8 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
         sendDisabled={
           generating ||
           submitting ||
-          !model ||
+          // Zhishu image models may have no local row; the site's image-group catalog checks them on send.
+          !(model || (isZhishuPainting(painting.providerId) && painting.model)) ||
           (text.trim().length === 0 && files.length === 0) ||
           missingRequiredImage ||
           maskSvgConflict ||
@@ -531,6 +539,15 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
                     </span>
                   </Button>
                 </Tooltip>
+                {isZhishuPainting(painting.providerId) && !iconOnly && (
+                  <Suspense fallback={null}>
+                    <ZhishuImageCreditHint
+                      model={painting.model}
+                      images={finiteNumberOr(painting.params?.numImages, 1)}
+                      generating={generating}
+                    />
+                  </Suspense>
+                )}
               </>
             )}
           />
@@ -578,7 +595,11 @@ const PaintingComposer: FC<PaintingComposerProps> = (props) => {
         : undefined,
     [models, painting.providerId, painting.model]
   )
-  const couldAddImageFile = model ? isEditImageModel(model) : false
+  const couldAddImageFile = isZhishuPainting(painting.providerId)
+    ? Boolean(painting.model)
+    : model
+      ? isEditImageModel(model)
+      : false
 
   return (
     // Key the provider (which owns `files`) by painting id only: a different painting

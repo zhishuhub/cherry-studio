@@ -9,7 +9,9 @@ import { CommandTooltip } from '@renderer/components/command'
 import GlobalSearchPopup, { preloadGlobalSearchPanel } from '@renderer/components/GlobalSearch/GlobalSearchPopup'
 import { getSidebarLayout, UserAvatar } from '@renderer/components/Sidebar'
 import { useAppUpdateState } from '@renderer/hooks/useAppUpdateState'
-import { isMac } from '@renderer/utils/platform'
+import { useZhishuUpdateNotice } from '@renderer/hooks/useZhishuUpdateNotice'
+import { isMac, isWin } from '@renderer/utils/platform'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { WindowControls } from '../WindowControls'
 import { useAccountTrigger, UserAccountMenu } from './UserAccountMenu'
@@ -51,6 +53,25 @@ export function AppUpdateButton({ placement = 'bottom' }: { placement?: 'top' | 
   )
 }
 
+/** Zhishu Workbench: stays from "later" until the new version is installed, and brings the update card back. */
+function ZhishuUpdateButton() {
+  const { t } = useTranslation()
+  const { notice, postponed, setPostponed } = useZhishuUpdateNotice()
+  if (!notice || !postponed) return null
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      onClick={() => setPostponed(false)}
+      className="shrink-0 rounded-full border border-success-border bg-success-subtle text-success-subtle-foreground">
+      <CircleArrowUp />
+      {isWin ? t('zhishu.update.pill_restart') : t('zhishu.update.pill_download')}
+    </Button>
+  )
+}
+
 export function TabBarAccountMenu({ align }: { align: 'start' | 'end' }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -84,7 +105,8 @@ export function ShellTabBarActions() {
   return (
     <div className="flex h-full shrink-0 items-stretch">
       <div className="flex items-center gap-1 pr-2 [-webkit-app-region:no-drag]">
-        {sidebarLayout !== 'full' ? <AppUpdateButton /> : null}
+        {isZhishuManaged() && <ZhishuUpdateButton />}
+        {!isZhishuManaged() && sidebarLayout !== 'full' && <AppUpdateButton />}
         <CommandTooltip command="app.search" label={t('globalSearch.open')} placement="bottom" delay={800}>
           <Button
             type="button"

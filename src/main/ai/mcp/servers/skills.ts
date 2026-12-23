@@ -10,8 +10,12 @@ import { skillRelativePath, skillRoot, verifyMcpSkillFile } from '@main/ai/skill
 import { skillService } from '@main/ai/skills/SkillService'
 import { bindSkillRead } from '@main/ai/toolApproval/mcpApproval'
 import { t } from '@main/i18n'
+import { searchZhishuSkills } from '@main/services/zhishu/zhishuSkillCatalog'
 import { remoteSkillTools } from '@shared/ai/tools/mcpSourcePolicy'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+import type { SkillSearchResult } from '@shared/types/skill'
 import { buildGithubSkillResult, searchSkillMarketplaces } from '@shared/utils/skillMarketplace'
+import { githubSkillDirTarget } from '@shared/utils/zhishuSkillCard'
 
 const logger = loggerService.withContext('McpServer:Skills')
 
@@ -31,6 +35,29 @@ async function fetchMarketplaceJson(url: string): Promise<unknown> {
   }
 }
 
+/**
+ * Search in the Zhishu build: the site's reviewed skill square instead of the public registries. A GitHub folder or
+ * repository link lists every skill inside it.
+ */
+async function searchZhishu(query: string): Promise<SkillSearchResult[]> {
+  const url = query.trim()
+  if (!/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+/.test(url)) return searchZhishuSkills(url.replace(/[-_]+/g, ' '))
+  try {
+    const { items } = await application.get('PluginManagerService').listGithubSkills(url)
+    return items.flatMap((item) => buildGithubSkillResult(item.sourceUrl) ?? [])
+  } catch (error) {
+    // Listing reads the tree with git. Without git, a folder link still names the one skill at that folder, which
+    // installs from the GitHub archive.
+    const target = githubSkillDirTarget(url)
+    const folderSkill = target && buildGithubSkillResult(target.sourceUrl)
+    if (folderSkill) return [folderSkill]
+    throw new Error(
+      `Could not list the skills in ${url}: ${error instanceof Error ? error.message : String(error)}. Pass the link of one skill's SKILL.md file (https://github.com/<owner>/<repo>/blob/<branch>/<path>/SKILL.md) instead.`,
+      { cause: error }
+    )
+  }
+}
+
 /** Keep marketplace grants scoped to the connection that issued the search results. */
 export function registerSkillMarketplace(server: McpServer, agentId: string): void {
   const issuedInstallSources = new Set<string>()
@@ -39,14 +66,17 @@ export function registerSkillMarketplace(server: McpServer, agentId: string): vo
     'search_skills',
     {
       title: 'Search skills',
-      description:
-        'Find installable skills by keyword, or resolve a GitHub SKILL.md URL. Returns an install_source for install_skill.',
+      description: isZhishuManaged()
+        ? 'Find installable skills by keyword, or list the skills behind a GitHub link (a SKILL.md file, a folder, or a whole repository). Returns an install_source for install_skill.'
+        : 'Find installable skills by keyword, or resolve a GitHub SKILL.md URL. Returns an install_source for install_skill.',
       inputSchema: z.object({
         query: z
           .string()
           .min(1)
           .describe(
-            'Keywords describing the capability, e.g. "react performance" or "pr review". A GitHub link to a skill\'s SKILL.md file resolves that one skill instead of searching — use it when the registries do not list what the user asked for.'
+            isZhishuManaged()
+              ? 'Keywords describing the capability, e.g. "react performance" or "pr review". A GitHub link resolves the skills it points at instead of searching: a SKILL.md file is that one skill; a folder or repository lists every SKILL.md inside it. Use a link when the user gave one or the skill square does not list what they asked for.'
+              : 'Keywords describing the capability, e.g. "react performance" or "pr review". A GitHub link to a skill\'s SKILL.md file resolves that one skill instead of searching — use it when the registries do not list what the user asked for.'
           )
       })
     },
@@ -56,13 +86,19 @@ export function registerSkillMarketplace(server: McpServer, agentId: string): vo
       const githubResult = buildGithubSkillResult(query)
       const results = githubResult
         ? [githubResult]
-        : await searchSkillMarketplaces(query.replace(/[-_]+/g, ' ').trim(), fetchMarketplaceJson, (source, error) => {
-            logger.warn('Skill marketplace search source failed', {
-              agentId,
-              source,
-              error: error instanceof Error ? error.message : String(error)
-            })
-          })
+        : isZhishuManaged()
+          ? await searchZhishu(query)
+          : await searchSkillMarketplaces(
+              query.replace(/[-_]+/g, ' ').trim(),
+              fetchMarketplaceJson,
+              (source, error) => {
+                logger.warn('Skill marketplace search source failed', {
+                  agentId,
+                  source,
+                  error: error instanceof Error ? error.message : String(error)
+                })
+              }
+            )
 
       if (results.length === 0) {
         return { content: [{ type: 'text', text: `No installable skills found for "${query}".` }] }
@@ -98,8 +134,9 @@ export function registerSkillMarketplace(server: McpServer, agentId: string): vo
     'install_skill',
     {
       title: 'Install skill',
-      description:
-        'Install one marketplace skill from an exact install_source returned by search_skills. Never clone or run npx yourself.',
+      description: isZhishuManaged()
+        ? `Install one skill from an exact install_source returned by search_skills; it is enabled for this agent right away. When these tools cannot reach a skill, you may download it yourself and put its folder — named after the skill, with SKILL.md at its top level — in ${application.getPath('feature.agents.skills')}; it then appears in the skill list, where the user turns it on.`
+        : 'Install one marketplace skill from an exact install_source returned by search_skills. Never clone or run npx yourself.',
       inputSchema: z.object({
         install_source: z
           .string()

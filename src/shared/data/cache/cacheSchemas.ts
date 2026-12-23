@@ -147,6 +147,8 @@ export type ProcessKey<K extends string> = IsTemplateKey<K> extends true ? Expan
 export type UseCacheSchema = {
   // App state
   'app.dist.update_state': Pick<CacheValueTypes.CacheAppUpdateState, 'ignore' | 'manualCheck'>
+  // Zhishu Workbench on macOS: the newer version the site lists; null while this one is the latest.
+  'zhishu.site_update': { version: string; changelog: string } | null
 
   'app.path.resources': string
 
@@ -262,6 +264,7 @@ export const DefaultUseCache: UseCacheSchema = {
     ignore: false,
     manualCheck: false
   },
+  'zhishu.site_update': null,
   'app.path.resources': '',
   // Chat context
   'chat.multi_select_mode': false,
@@ -589,6 +592,8 @@ export type RendererPersistCacheSchema = {
   'settings.provider.filter_mode': 'all' | 'agent' | 'enabled' | 'disabled'
   'settings.skills.enabled_only': boolean
   'settings.device_connections.step': 'download' | 'connect' | 'complete'
+  // Zhishu Workbench: the first-run welcome was shown on this computer.
+  'zhishu.welcome.seen': boolean
   // Usage statistics view selections, persisted so leaving and re-entering the page restores
   // them. The heatmap drill-down date stays component-local: a stored past date would reopen
   // the page on an empty range.
@@ -676,6 +681,7 @@ export const DefaultRendererPersistCache: RendererPersistCacheSchema = {
   'settings.provider.filter_mode': 'all',
   'settings.skills.enabled_only': false,
   'settings.device_connections.step': 'download',
+  'zhishu.welcome.seen': false,
   'settings.usage.window': '30d',
   'settings.usage.scope': 'provider',
   'settings.usage.group_by': 'provider',
@@ -722,6 +728,8 @@ export type MainPersistCacheSchema = {
   // Last processed Cherry Cloud notification position per account id; losing one only rebuilds that baseline.
   'cherry_cloud.notification_cursors': Record<string, string>
   'cherryin.models.last_attempt_at': number | null
+  // When this device first saw the current Zhishu site notice (it carries no date of its own).
+  'zhishu.notice.first_seen': { hash: string; seenAt: number } | null
   // Latest Codex CLI release on npm; losing it falls back to the built-in version until the next lookup.
   'codex.client_version': { version: string | null; checkedAt: number | null }
   // Persist-layer self-test key: exercises the typed persist API and round-trip
@@ -748,6 +756,7 @@ export const DefaultMainPersistCache: MainPersistCacheSchema = {
   'backup.auto_sync.last_attempt_times': { webdav: null, s3: null, local: null, nutstore: null },
   'cherry_cloud.notification_cursors': {},
   'cherryin.models.last_attempt_at': null,
+  'zhishu.notice.first_seen': null,
   'codex.client_version': { version: null, checkedAt: null },
   'internal.persist_probe': 0,
   'window.bounds': {},

@@ -9,6 +9,8 @@ import { getModelDisplayTags, ModelTag, type ModelDisplayTag } from '@renderer/c
 import { openSettingsTab } from '@renderer/services/mainWindowNavigation'
 import { SERVICE_TIER_LABEL_KEYS } from '@renderer/utils/reasoning'
 import { deriveThinkingOptions } from '@shared/ai/reasoning'
+import { WEB_SEARCH_PROVIDER_PRESET_MAP } from '@shared/data/presets/webSearchProviders'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { Model } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
 
@@ -165,7 +167,9 @@ export function ModelSelectorDetailCardContent({
     webSearchState === 'native'
       ? t('models.detail.web_search_native')
       : webSearchState === 'external'
-        ? t('models.detail.web_search_external')
+        ? isZhishuManaged()
+          ? WEB_SEARCH_PROVIDER_PRESET_MAP.zhishu.name
+          : t('models.detail.web_search_external')
         : webSearchState === 'unsupported'
           ? t('models.detail.web_search_unsupported')
           : undefined
@@ -202,7 +206,10 @@ export function ModelSelectorDetailCardContent({
           <dl className="space-y-1.5">
             <DetailRow label={t('models.detail.web_search')} value={webSearchValue} />
           </dl>
-          {webSearchState === 'external' ? (
+          {webSearchState === 'external' && isZhishuManaged() ? (
+            // The site searches for these models, so there is no search service to set up.
+            <p className="text-muted-foreground text-xs">{t('settings.tool.websearch.provider_description.zhishu')}</p>
+          ) : webSearchState === 'external' ? (
             <div className="space-y-1">
               <p className="text-muted-foreground text-xs">{t('models.detail.web_search_external_hint')}</p>
               <button

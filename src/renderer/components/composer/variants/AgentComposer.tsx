@@ -103,6 +103,7 @@ import { getLocalSessionPermission } from '@shared/ai/localAgent'
 import { supportsPromptSuggestion } from '@shared/ai/promptSuggestion'
 import type { ComposerQueuedMessagePayload } from '@shared/ai/transport'
 import { isManagedCherryCloudModel } from '@shared/data/presets/cherryai'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { AgentEntity } from '@shared/data/types/agent'
 import type { KnowledgeBase } from '@shared/data/types/knowledge'
 import type { CherryMessagePart, CherryUIMessage, FileUIPart } from '@shared/data/types/message'
@@ -438,6 +439,8 @@ const AgentComposerRoot = ({
     const goal = builtins?.find((command) => command.goalStatus)
     // Tiptap installs slash completion before the agent query necessarily resolves.
     let catalog = commands ?? builtins ?? []
+    // Zhishu: /usage reports the CLI's own plan limits and list-price cost, which don't apply to site keys.
+    if (isZhishuManaged()) catalog = catalog.filter(({ command }) => command !== '/usage')
     if (goal) {
       if (catalog.some((command) => command.command === goal.command)) {
         catalog = catalog.map((command) =>
@@ -616,7 +619,9 @@ interface InnerProps {
 function AgentComposerContextUsage({ model, sessionId }: { model?: Model; sessionId: string }) {
   const { t } = useTranslation()
   const { percentage, usage } = useAgentSessionContextUsage(sessionId, model)
-  const cost = useAgentSessionCost(sessionId)
+  // Zhishu: the CLI prices sessions at official list rates, not what the site charges.
+  const sessionCost = useAgentSessionCost(sessionId)
+  const cost = isZhishuManaged() ? null : sessionCost
   const compaction = useAgentSessionCompaction(sessionId)
   const [contextUsageFormat] = usePreference('chat.input.context_usage_format')
   const isCompacting = compaction.status === 'compacting' && !compaction.part

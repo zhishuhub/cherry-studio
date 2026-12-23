@@ -9,6 +9,7 @@ import { useDataChange } from '@renderer/data/hooks/useDataChange'
 import { formatCompactNumber } from '@renderer/utils/number'
 import { cn } from '@renderer/utils/style'
 import type { LocalAgentUsageAgentSummary, LocalAgentUsageQuery } from '@shared/ai/localAgentUsage'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { type BoundedTimeRange, displayModelId } from './usageAnalytics'
 import {
@@ -21,6 +22,9 @@ import {
 import { useLoadMoreSentinel } from './useUsageData'
 
 type LocalUsageView = 'summary' | LocalAgentUsageQuery['scope']
+
+// The tools estimate costs from list prices, which is not what the Zhishu site charges.
+const SHOW_SESSION_COST = !isZhishuManaged()
 
 const BAR_COLOR_CLASSES = ['bg-chart-1', 'bg-chart-2', 'bg-chart-3', 'bg-chart-4', 'bg-chart-5'] as const
 
@@ -261,17 +265,18 @@ function AgentSummaryRow({
             {extraModelsCount > 0 ? (
               <span className="text-[11px] text-foreground-tertiary">+{extraModelsCount}</span>
             ) : null}
-            {agent.sessionCosts.map((cost) => (
-              <span
-                key={cost.currency}
-                className="inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 text-[11px] leading-4 font-medium tabular-nums text-foreground">
-                {new Intl.NumberFormat(locale, {
-                  style: 'currency',
-                  currency: cost.currency,
-                  maximumSignificantDigits: 6
-                }).format(cost.amount)}
-              </span>
-            ))}
+            {SHOW_SESSION_COST &&
+              agent.sessionCosts.map((cost) => (
+                <span
+                  key={cost.currency}
+                  className="inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 text-[11px] leading-4 font-medium tabular-nums text-foreground">
+                  {new Intl.NumberFormat(locale, {
+                    style: 'currency',
+                    currency: cost.currency,
+                    maximumSignificantDigits: 6
+                  }).format(cost.amount)}
+                </span>
+              ))}
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] tabular-nums text-foreground-tertiary">
@@ -648,7 +653,9 @@ export function LocalAgentUsage({ range }: { range: BoundedTimeRange }) {
           options={[
             { value: 'summary', label: t('settings.usage.local.summary') },
             { value: 'turn', label: t('settings.usage.local.turns') },
-            { value: 'session-cost', label: t('settings.usage.local.sessionCost') }
+            ...(SHOW_SESSION_COST
+              ? [{ value: 'session-cost' as const, label: t('settings.usage.local.sessionCost') }]
+              : [])
           ]}
         />
       </UsageSectionHeader>

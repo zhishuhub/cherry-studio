@@ -31,6 +31,7 @@ import { executeCommand } from '@main/utils/processRunner'
 import type { AgentSessionSlashCommand } from '@shared/ai/agentSessionSlashCommands'
 import type { LocalAgentConfiguration, LocalAgentRuntime, LocalAgentSessionInfo } from '@shared/ai/localAgent'
 import { LocalAgentTurnUsageSchema } from '@shared/ai/localAgentUsage'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { buildCherryProviderMetadata } from '@shared/data/types/uiParts'
 
 import { localBindingMatches, localContext, type LocalLaunchTarget } from '../../agentSession/localContext'
@@ -527,7 +528,8 @@ export class LocalClaudeConnection extends ClaudeSdkConnection<LocalRuntimeConne
           nativeSessionId: message.session_id,
           model,
           reportedAt: Date.now(),
-          correlation: this.modelBinding ? 'gateway' : 'unknown',
+          // Zhishu launches reach the site directly, so no gateway record owns their usage.
+          correlation: this.modelBinding && !isZhishuManaged() ? 'gateway' : 'unknown',
           usage: {
             inputTokens,
             outputTokens,

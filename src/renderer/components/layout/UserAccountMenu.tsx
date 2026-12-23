@@ -1,4 +1,4 @@
-import { PanelLeft, PanelTop } from 'lucide-react'
+import { CircleQuestionMark, PanelLeft, PanelTop } from 'lucide-react'
 import {
   lazy,
   type ReactElement,
@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSub,
@@ -27,6 +28,10 @@ import { usePreference } from '@data/hooks/usePreference'
 import { loggerService } from '@logger'
 import useAvatar from '@renderer/hooks/useAvatar'
 import { useCherryCloudSubscribeReminder } from '@renderer/hooks/useCherryCloudPlans'
+import { useZhishuCheckin } from '@renderer/hooks/useZhishuCheckin'
+import { useZhishuUserName } from '@renderer/hooks/useZhishuUserName'
+import { openZhishuAppPage } from '@renderer/services/zhishuAppPage'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { useNotificationCenter } from '../NotificationCenter'
 import { getSidebarLayout, normalizeSidebarWidth, type SidebarUser } from '../Sidebar'
@@ -34,23 +39,28 @@ import { UserAccountPanel } from '../UserAccountPanel'
 import { HelpMenu } from './HelpMenu'
 
 const FeedbackDialog = lazy(() => import('../feedback/FeedbackDialog'))
+// Zhishu build only: the balance and check-in rows of the account menu, loaded on demand.
+const ZhishuAccountMenuBalance = lazy(() => import('../ZhishuAccountMenuBalance'))
 const logger = loggerService.withContext('UserAccountMenu')
 
 export function useAccountTrigger(mode: 'sidebar' | 'tabs') {
   const { t } = useTranslation()
   const [userName] = usePreference('app.user.name')
+  const zhishuUserName = useZhishuUserName()
   const avatar = useAvatar()
   const hasUnread = useNotificationCenter()?.hasUnread
   const showSubscribeDot = useCherryCloudSubscribeReminder()
+  const { due: checkinDue } = useZhishuCheckin()
   const descriptionId = useId()
   const description = [
     hasUnread && t('notification.center.unread'),
-    showSubscribeDot && t('settings.subscription.go_to_subscribe')
+    showSubscribeDot && t('settings.subscription.go_to_subscribe'),
+    checkinDue && t('zhishu.checkin.due')
   ]
     .filter(Boolean)
     .join(' · ')
   const user: SidebarUser = {
-    name: userName || t('chat.user', { defaultValue: t('export.user', { defaultValue: 'User' }) }),
+    name: userName || zhishuUserName || t('chat.user', { defaultValue: t('export.user', { defaultValue: 'User' }) }),
     avatar,
     indicator: description ? (
       <span className="pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full bg-destructive">
@@ -183,15 +193,32 @@ export function UserAccountMenu({
               onRequestClose={closeMenu}
               onNotificationsOpen={() => {
                 openingNotificationsRef.current = true
-              }}>
+              }}
+              accountSummary={
+                isZhishuManaged() ? (
+                  <Suspense fallback={null}>
+                    <ZhishuAccountMenuBalance onRequestClose={closeMenu} />
+                  </Suspense>
+                ) : undefined
+              }>
               <NavigationModeMenu runAfterClose={runAfterClose} />
-              <HelpMenu
-                onFeedbackClick={() => {
-                  setFeedbackDialogMounted(true)
-                  setFeedbackOpen(true)
-                }}
-                runAfterClose={runAfterClose}
-              />
+              {/* Zhishu Workbench's help is its app page on the site, not the upstream docs and feedback. */}
+              {isZhishuManaged() ? (
+                <DropdownMenuItem
+                  className="h-8 min-h-8 gap-2 py-0"
+                  onSelect={() => runAfterClose(openZhishuAppPage, { restoreFocus: true })}>
+                  <CircleQuestionMark className="size-4 !text-muted-foreground" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate text-left">{t('zhishu.help')}</span>
+                </DropdownMenuItem>
+              ) : (
+                <HelpMenu
+                  onFeedbackClick={() => {
+                    setFeedbackDialogMounted(true)
+                    setFeedbackOpen(true)
+                  }}
+                  runAfterClose={runAfterClose}
+                />
+              )}
             </UserAccountPanel>
           </DropdownMenuContent>
         )}

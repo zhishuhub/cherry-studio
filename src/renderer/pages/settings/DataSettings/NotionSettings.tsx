@@ -17,6 +17,7 @@ import { settingsFlatDividerClassName } from '@renderer/pages/settings/settingsS
 import { toast } from '@renderer/services/toast'
 import { openExternalWebsite } from '@renderer/services/website'
 import { formatErrorMessage } from '@renderer/utils/error'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import {
   dataSettingsFieldActionsClassName,
@@ -92,12 +93,15 @@ const NotionSettings: FC = () => {
         title={
           <>
             {t('settings.data.notion.title')}
-            <HelpTooltip
-              content={t('settings.data.notion.help')}
-              placement="right"
-              iconProps={{ className: 'text-text-2 cursor-pointer' }}
-              onClick={handleNotionTitleClick}
-            />
+            {/* The help points at the upstream docs. */}
+            {!isZhishuManaged() && (
+              <HelpTooltip
+                content={t('settings.data.notion.help')}
+                placement="right"
+                iconProps={{ className: 'text-text-2 cursor-pointer' }}
+                onClick={handleNotionTitleClick}
+              />
+            )}
           </>
         }
       />

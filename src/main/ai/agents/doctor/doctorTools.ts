@@ -12,6 +12,7 @@ import path from 'node:path'
 import { application } from '@application'
 import { isBlockedSourceFile } from '@main/ai/mcp/servers/assistant'
 import { isSameOrInside } from '@main/utils/file'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 import type { DoctorAgentWrite } from '@shared/types/doctorAgent'
 import { isDoctorFixRequest } from '@shared/utils/doctor'
 
@@ -123,7 +124,7 @@ const REPORT_TOOL: DoctorTool = {
 const DATA_API_TOOL: DoctorTool = {
   name: 'data_api',
   title: 'Inspect application data',
-  description: `Query Cherry Studio business data via the Data API. GET reads diagnostics; PATCH creates a proposal the user applies.`,
+  description: `Query ${APP_LATIN_NAME} business data via the Data API. GET reads diagnostics; PATCH creates a proposal the user applies.`,
   inputSchema: {
     type: 'object',
     properties: {

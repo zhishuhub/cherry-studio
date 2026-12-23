@@ -1,6 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { AboutSettings } from '@renderer/pages/settings/AboutSettings'
+import { ZhishuAboutSettings } from '@renderer/pages/settings/ZhishuSettings'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { DOCTOR_OPEN_QUERY_PARAM, type DoctorPanel } from '@shared/utils/doctor'
 
 type AboutSettingsSearch = Partial<Record<typeof DOCTOR_OPEN_QUERY_PARAM, DoctorPanel>>
@@ -16,7 +18,7 @@ function isDoctorPanel(value: unknown): value is DoctorPanel {
 }
 
 export const Route = createFileRoute('/settings/about')({
-  component: AboutSettings,
+  component: AboutSettingsRoute,
   validateSearch: (search: Record<string, unknown>): AboutSettingsSearch => {
     const validated = { ...search }
     if (!isDoctorPanel(validated[DOCTOR_OPEN_QUERY_PARAM])) {
@@ -25,3 +27,7 @@ export const Route = createFileRoute('/settings/about')({
     return validated
   }
 })
+
+function AboutSettingsRoute() {
+  return isZhishuManaged() ? <ZhishuAboutSettings /> : <AboutSettings />
+}

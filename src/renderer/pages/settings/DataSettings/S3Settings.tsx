@@ -22,6 +22,7 @@ import { useMiniAppPopup } from '@renderer/hooks/useMiniAppPopup'
 import { useTheme } from '@renderer/hooks/useTheme'
 import { settingsFlatDividerClassName, settingsFlatGroupClassName } from '@renderer/pages/settings/settingsStyles'
 import { cn } from '@renderer/utils/style'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { BackupIntervalRow, BackupRetentionRow, BackupSyncStartRow, CompactBackupRow } from './BackupSettingsRows'
 import {
@@ -126,11 +127,12 @@ const S3Settings: FC = () => {
               content={
                 <div className="space-y-2">
                   <p>{t('settings.data.s3.title.help')}</p>
-                  <p>{t('settings.data.s3.title.tooltip')}</p>
+                  {!isZhishuManaged() && <p>{t('settings.data.s3.title.tooltip')}</p>}
                 </div>
               }
               ariaLabel={t('settings.data.s3.title.tooltip')}
-              onClick={handleTitleClick}
+              // The click opens the upstream docs.
+              onClick={isZhishuManaged() ? undefined : handleTitleClick}
             />
           </>
         }

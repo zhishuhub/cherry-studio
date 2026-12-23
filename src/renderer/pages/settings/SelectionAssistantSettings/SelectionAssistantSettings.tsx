@@ -26,6 +26,7 @@ import { isLinux, isMac, isWin } from '@renderer/utils/platform'
 import { parseSelectionActions } from '@renderer/utils/selectionAction'
 import { cn } from '@renderer/utils/style'
 import type { SelectionFilterMode, SelectionTriggerMode } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { settingsControlClasses, settingsFlatDividerClassName, settingsFlatGroupClassName } from '../settingsStyles'
 import MacProcessTrustHintModal from './components/MacProcessTrustHintModal'
@@ -116,15 +117,18 @@ const SelectionAssistantSettings: FC = () => {
         help={t('selection.description')}
         actionLayout="toolbar"
         action={
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="min-h-8 text-muted-foreground hover:text-foreground"
-            onClick={() => openExternalWebsite('https://github.com/CherryHQ/cherry-studio/issues/6505')}>
-            <span>{'FAQ & ' + t('settings.about.feedback.button')}</span>
-            <ArrowUpRight className="size-3.5" aria-hidden />
-          </Button>
+          // The FAQ is an upstream GitHub issue.
+          isZhishuManaged() ? undefined : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="min-h-8 text-muted-foreground hover:text-foreground"
+              onClick={() => openExternalWebsite('https://github.com/CherryHQ/cherry-studio/issues/6505')}>
+              <span>{'FAQ & ' + t('settings.about.feedback.button')}</span>
+              <ArrowUpRight className="size-3.5" aria-hidden />
+            </Button>
+          )
         }
       />
       <SettingGroup theme={theme} variant="plain" className={cn(settingsFlatGroupClassName, 'mt-0')}>

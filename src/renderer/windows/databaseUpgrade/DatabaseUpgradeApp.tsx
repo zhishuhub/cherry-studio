@@ -1,6 +1,7 @@
 import { type CSSProperties, useEffect, useState } from 'react'
 
 import { Progress } from '@cherrystudio/ui'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { DigitalPercentage } from './DigitalPercentage'
 
@@ -38,7 +39,7 @@ export default function DatabaseUpgradeApp({ message, usedDatabaseBytes, complet
         aria-valuenow={percent}
         style={{ '--charge-x': `${percent}vw` } as CSSProperties}>
         <DigitalPercentage value={percent} />
-        <div className="upgrade-cherries" aria-hidden="true" />
+        {isZhishuManaged() ? null : <div className="upgrade-cherries" aria-hidden="true" />}
         <Progress aria-hidden="true" max={100} value={percent} className="upgrade-charge" />
       </div>
       <div className="grid place-items-center px-6">

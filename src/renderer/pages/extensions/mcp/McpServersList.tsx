@@ -41,6 +41,7 @@ import { matchKeywordsInString } from '@renderer/utils/match'
 import { isExportableMcpServer, serializeMcpServersForExport } from '@renderer/utils/mcpTransfer'
 import { cn } from '@renderer/utils/style'
 import type { CreateMcpServerDto } from '@shared/data/api/schemas/mcpServers'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { ProtocolMcpInstallRequest } from '@shared/data/types/mcpProtocolInstall'
 import type { McpServer } from '@shared/data/types/mcpServer'
 import { isBrowserMcpServer } from '@shared/utils/mcp'
@@ -66,7 +67,9 @@ const McpServersList: FC = () => {
   const { mcpServers, addMcpServer, importMcpServers, reorderMcpServers, refetch } = useMcpServers()
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const extensionsCtx = useOptionalExtensionsContext()
+  const optionalExtensionsCtx = useOptionalExtensionsContext()
+  // The Zhishu build has no Extensions Center (plugins, local scan), so this page keeps its own menus.
+  const extensionsCtx = isZhishuManaged() ? null : optionalExtensionsCtx
   const search: { protocolInstallRequestId?: string } = useSearch({ strict: false })
   const [isAddModalVisible, setIsAddModalVisible] = useState(false)
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false)
@@ -339,12 +342,17 @@ const McpServersList: FC = () => {
                   <DropdownMenuItem onSelect={() => handleImport('json')}>
                     {t('settings.mcp.addServer.importFrom.json')}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => handleImport('dxt')}>
-                    {t('settings.mcp.addServer.importFrom.dxt')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => handleImport('mcpb')}>
-                    {t('settings.mcp.addServer.importFrom.mcpb')}
-                  </DropdownMenuItem>
+                  {/* These packages install as plugins, and the Zhishu build has no plugin page to remove them. */}
+                  {!isZhishuManaged() && (
+                    <>
+                      <DropdownMenuItem onSelect={() => handleImport('dxt')}>
+                        {t('settings.mcp.addServer.importFrom.dxt')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => handleImport('mcpb')}>
+                        {t('settings.mcp.addServer.importFrom.mcpb')}
+                      </DropdownMenuItem>
+                    </>
+                  )}
                   <DropdownMenuItem
                     onSelect={() => void handleExport()}
                     disabled={exporting || !mcpServers.some(isExportableMcpServer)}>

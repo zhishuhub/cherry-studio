@@ -12,6 +12,7 @@ import { getBuiltInMcpServerDescriptionLabelKey } from '@renderer/i18n/label'
 import { toast } from '@renderer/services/toast'
 import { formatErrorMessageWithPrefix } from '@renderer/utils/error'
 import { toFeaturedMcpId } from '@renderer/utils/resourceCatalog'
+import { mcpServerDisplayName } from '@renderer/utils/zhishuDisplayName'
 import type { CreateMcpServerDto } from '@shared/data/api/schemas/mcpServers'
 import type { McpServerPreset } from '@shared/data/presets/mcpServers'
 import type { McpServer } from '@shared/data/types/mcpServer'
@@ -78,7 +79,7 @@ export function McpCapabilityList({
   const items: CapabilityItem[] = [
     ...servers.map((server) => ({
       id: server.id,
-      name: server.name,
+      name: mcpServerDisplayName(server.name),
       description: server.description,
       icon: serverIcon,
       pickable: server.isActive,
@@ -90,7 +91,7 @@ export function McpCapabilityList({
     })),
     ...catalog.featured.map((preset) => ({
       id: toFeaturedMcpId(preset.name),
-      name: preset.name,
+      name: mcpServerDisplayName(preset.name),
       description: t(getBuiltInMcpServerDescriptionLabelKey(preset.name)),
       icon: serverIcon,
       badge: t('library.config.tools.featured_badge'),

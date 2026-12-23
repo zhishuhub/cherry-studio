@@ -33,6 +33,7 @@ import {
 } from '@renderer/utils/sidebar'
 import { getLocalAgentCliToolId, LOCAL_AGENT_PRESETS } from '@shared/ai/localAgent'
 import { createSidebarShortcutId, type SidebarShortcutTarget } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { FileEntryIdSchema } from '@shared/data/types/file'
 
 import { LAUNCHPAD_URL } from '../../layout/launchpadTab'
@@ -596,10 +597,11 @@ export const CORE_SIDEBAR_SHORTCUT_PROVIDERS: readonly SidebarShortcutProvider[]
     subscribe: (_targets, invalidate) => languageSubscription(invalidate),
     isActive: (_target, navigation) => navigation.url === LAUNCHPAD_URL
   },
-  miniAppProvider,
+  // Mini apps and the knowledge base are hidden in the Zhishu build.
+  ...(isZhishuManaged() ? [] : [miniAppProvider]),
   agentProvider,
   assistantProvider,
-  knowledgeBaseProvider,
+  ...(isZhishuManaged() ? [] : [knowledgeBaseProvider]),
   topicProvider,
   agentSessionProvider,
   fileEntryProvider,

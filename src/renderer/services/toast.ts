@@ -9,10 +9,12 @@ import {
   errorToastPresentations,
   serializeToastError
 } from '@renderer/utils/errorToast'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import type { Provider } from '@shared/data/types/provider'
 
 import { openRoute, openSettingsTab } from './mainWindowNavigation'
 import { openExternalWebsite } from './website'
+import { isZhishuTeamMember, openZhishuRecharge } from './zhishuAppPage'
 
 /**
  * services/toast — the notification track: non-blocking, auto-dismissing, no return
@@ -68,9 +70,19 @@ function errorFromException(error: unknown, context: ErrorToastContext = {}): st
         )
     : undefined
   const billing = provider?.websites?.billing
+  // The Zhishu account is topped up on its site's wallet page; its preset carries no billing link.
+  // A team member can't top up (the main account does), so the error then offers no action.
+  const zhishuAccount = isZhishuManaged() && provider?.id === ZHISHU_PROVIDER_ID && !context.actions?.billing
+  const zhishuBilling = zhishuAccount && !isZhishuTeamMember()
   const actions = {
     configure,
-    billing: billing ? () => openExternalWebsite(billing) : configure,
+    billing: zhishuAccount
+      ? zhishuBilling
+        ? openZhishuRecharge
+        : undefined
+      : billing
+        ? () => openExternalWebsite(billing)
+        : configure,
     mcp: context.mcpServer
       ? () => openRoute(`/app/marketplace/mcp/${encodeURIComponent(context.mcpServer!.id)}`)
       : undefined,
@@ -111,7 +123,10 @@ function errorFromException(error: unknown, context: ErrorToastContext = {}): st
     action:
       run && actionKind
         ? {
-            label: i18n.t(run === configure ? configureLabelKey : `toast.error.${actionKind}`),
+            label:
+              run === openZhishuRecharge
+                ? i18n.t('zhishu.account.recharge')
+                : i18n.t(run === configure ? configureLabelKey : `toast.error.${actionKind}`),
             onClick: async () => {
               if (running || context.isCurrent?.() === false) return
               running = true

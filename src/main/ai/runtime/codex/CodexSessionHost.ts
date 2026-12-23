@@ -27,6 +27,7 @@ import type { AgentGoalStatus } from '@shared/ai/agentSessionGoal'
 import type { LocalAgentSessionInfo } from '@shared/ai/localAgent'
 import { LocalAgentTurnUsageSchema } from '@shared/ai/localAgentUsage'
 import { NativeQuestionReplySchema } from '@shared/ai/nativeInteraction'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { buildCherryProviderMetadata, type AgentTaskEventPartData } from '@shared/data/types/uiParts'
 
 import { acquireLocalAgentBrowserLease, LOCAL_AGENT_AUTOMATION_SERVER_NAME } from '../../mcp/localAgentBrowserBridge'
@@ -490,7 +491,8 @@ export class CodexSessionHost extends LocalConnection {
           model: model || null,
           usage: event.usage,
           reportedAt: Date.now(),
-          correlation: this.modelBinding ? 'gateway' : 'unknown'
+          // Zhishu launches reach the site directly, so no gateway record owns their usage.
+          correlation: this.modelBinding && !isZhishuManaged() ? 'gateway' : 'unknown'
         })
         if (summary.success) this.events.push({ type: 'local-turn-usage', summary: summary.data })
         const { modelContextWindow, turnId, inputTokens } = event.lastRequest

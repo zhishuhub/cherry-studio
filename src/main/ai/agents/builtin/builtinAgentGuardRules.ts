@@ -15,6 +15,7 @@ import {
   type ToolGuardRule
 } from '@main/ai/toolApproval/toolGuards'
 import { BUILTIN_AGENT_ROLE } from '@shared/ai/builtinAgent'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 
 import { isFeedbackSubmissionCommand, isPermanentDeletionToolName } from './assistantCommandSafety'
 
@@ -58,7 +59,7 @@ export const BUILTIN_AGENT_TOOL_GUARD_RULES: readonly ToolGuardRule[] = [
     match: { when: destructiveBuiltinOperation },
     effect: 'deny',
     reason: (hit) =>
-      `This built-in Tool Guard blocked ${hit.evidence}. It is enforced by Cherry Studio itself; there is no hook in your settings to inspect or edit. ` +
+      `This built-in Tool Guard blocked ${hit.evidence}. It is enforced by ${APP_LATIN_NAME} itself; there is no hook in your settings to inspect or edit. ` +
       'It must never permanently delete data or bypass this safeguard. For a confirmed file or directory inside the session workspace, ' +
       'use mcp__files__move_to_trash, which moves it to the operating-system trash; protected paths cannot be deleted.'
   },

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Button, Dialog, DialogTrigger, Tooltip } from '@cherrystudio/ui'
 import { usePersistCache } from '@data/hooks/useCache'
 import { useExitPresence } from '@renderer/hooks/useExitPresence'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 const BrowserImportDialog = lazy(() =>
   import('./BrowserImportDialog').then((module) => ({ default: module.BrowserImportDialog }))
@@ -18,7 +19,8 @@ export function WebviewImportBanner() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {!hidden && (
+      {/* Zhishu: a beginner's first look at the agent browser is not the place to import another browser's data. */}
+      {!hidden && !isZhishuManaged() && (
         <div className="flex shrink-0 items-start gap-2 border-border border-b bg-background-subtle px-3 py-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
             <p className="min-w-0 flex-1 basis-48 text-muted-foreground text-sm leading-5">

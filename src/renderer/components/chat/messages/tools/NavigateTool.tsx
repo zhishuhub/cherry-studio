@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { getNodeText } from '@renderer/utils/reactNodeText'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { useOptionalMessageListActions } from '../MessageListProvider'
 export { isKnownNavigationPath } from '@shared/utils/navigationPath'
@@ -35,7 +36,8 @@ const ROUTE_LABELS: Record<string, { icon: string; labelKey: string }> = {
   '/app/archive': { icon: '🗄️', labelKey: 'settings.data.trash.title' },
   '/app/launchpad': { icon: '🚀', labelKey: 'title.launchpad' },
   '/app/agents': { icon: '🤖', labelKey: 'agent.sidebar_title' },
-  '/app/marketplace': { icon: '🧩', labelKey: 'extensions.title' },
+  // The Zhishu build has the site's skill square here, and its account page under /settings/provider.
+  '/app/marketplace': { icon: '🧩', labelKey: isZhishuManaged() ? 'zhishu.skills.title' : 'extensions.title' },
   '/app/marketplace/plugins': { icon: '🧩', labelKey: 'settings.plugins.title' },
   '/app/marketplace/skills': { icon: '🧰', labelKey: 'settings.skills.title' },
   '/app/marketplace/mcp': { icon: '🔌', labelKey: 'settings.mcp.title' },
@@ -57,7 +59,10 @@ const ROUTE_LABELS: Record<string, { icon: string; labelKey: string }> = {
   '/settings/system': { icon: '⚙️', labelKey: 'settings.system.title' },
   '/settings/voice': { icon: '🎙️', labelKey: 'settings.voice.title' },
   '/settings/general': { icon: '⚙️', labelKey: 'settings.general.common.title' },
-  '/settings/provider': { icon: '🔑', labelKey: 'settings.provider.title' },
+  '/settings/provider': {
+    icon: '🔑',
+    labelKey: isZhishuManaged() ? 'zhishu.account.title' : 'settings.provider.title'
+  },
   '/settings/model': { icon: '🤖', labelKey: 'settings.model' },
   '/settings/local-models': { icon: '📦', labelKey: 'settings.dependencies.localModels.title' },
   '/settings/appearance': { icon: '🎨', labelKey: 'settings.appearance.title' },

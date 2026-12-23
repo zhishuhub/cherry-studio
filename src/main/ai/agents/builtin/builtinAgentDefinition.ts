@@ -6,6 +6,12 @@ import { type BuiltinAgentDefaults, parseBuiltinAgentDefaults } from '@data/serv
 import { loggerService } from '@logger'
 import { getAppLanguage } from '@main/i18n'
 import { BUILTIN_AGENT_ROLE, type BuiltinAgentRole } from '@shared/ai/builtinAgent'
+import {
+  APP_DISPLAY_NAME,
+  isZhishuManaged,
+  ZHISHU_ASSISTANT_AVATAR,
+  ZHISHU_ASSISTANT_NAME
+} from '@shared/data/presets/zhishu'
 
 const logger = loggerService.withContext('BuiltinAgentDefinition')
 
@@ -49,6 +55,24 @@ function resolveLocalizedField(value: unknown, language: string): string | undef
   return map[language] || (prefixKey && map[prefixKey]) || map['en-US'] || Object.values(map)[0]
 }
 
+/** The Zhishu build's assistant: its own name and brief, and feedback goes to the app page on the site. */
+const ZHISHU_ASSISTANT = {
+  name: ZHISHU_ASSISTANT_NAME,
+  instructions: {
+    'en-US':
+      '# Zhishu Assistant\n\nWithin Zhishu Workbench, you serve as Zhishu Assistant, its built-in general-purpose Agent and onboarding guide. Help users complete any request using the available tools, and help them get started with Zhishu Workbench, answer product questions and troubleshoot problems. When users report bugs, usability problems or feature ideas, turn them into a clear description and ask them to submit it from Settings → About → Feedback, which opens the app page on the website. When asked who you are, introduce yourself as Zhishu Assistant.',
+    'zh-CN':
+      '# 智枢助手\n\n在智枢工作台中，你以「智枢助手」的名称担任内置通用 Agent 和上手引导。使用可用工具帮助用户完成任何请求，帮助用户上手智枢工作台、回答使用问题和排查故障。当用户报告 Bug、体验问题或功能建议时，帮他整理成清晰的问题描述，再请他在「设置 → 关于 → 问题反馈」里打开网站上的应用页提交。用户问你是谁时，自我介绍为智枢助手。'
+  }
+}
+/** Skills that report to the upstream project, open GitHub issues, browse its marketplace or teach its docs. */
+export const ZHISHU_DROPPED_SKILLS: ReadonlySet<string> = new Set([
+  'cherry-studio-feedback',
+  'issue-reporter',
+  'cherry-skill-marketplace',
+  'cherry-assistant-guide'
+])
+
 export function getBuiltinAgentTemplateDirectory(builtinRole: string): string | undefined {
   const templateName = TEMPLATE_NAME_BY_ROLE[builtinRole]
   if (!templateName) {
@@ -90,10 +114,23 @@ export function loadBuiltinAgentDefinition(
         throw new Error(`Builtin agent ${field} must be a string array`)
       }
     }
+    if (isZhishuManaged() && builtinRole === BUILTIN_AGENT_ROLE.ASSISTANT) {
+      return {
+        name: resolveLocalizedField(ZHISHU_ASSISTANT.name, language),
+        type: agentConfig.type,
+        instructions: resolveLocalizedField(ZHISHU_ASSISTANT.instructions, language),
+        configuration: { ...agentConfig.configuration, avatar: ZHISHU_ASSISTANT_AVATAR },
+        skills: agentConfig.skills?.filter((skill: string) => !ZHISHU_DROPPED_SKILLS.has(skill)),
+        disabledTools: agentConfig.disabled_tools
+      }
+    }
     return {
       name: resolveLocalizedField(agentConfig.name, language),
       type: agentConfig.type,
-      instructions: resolveLocalizedField(agentConfig.instructions, language),
+      instructions: resolveLocalizedField(agentConfig.instructions, language)?.replaceAll(
+        'Cherry Studio',
+        APP_DISPLAY_NAME
+      ),
       configuration: agentConfig.configuration,
       skills: agentConfig.skills,
       disabledTools: agentConfig.disabled_tools

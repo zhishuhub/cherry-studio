@@ -42,6 +42,7 @@ import {
   getObsidianVaultOptions,
   type ObsidianVaultOption
 } from '@renderer/utils/obsidianVault'
+import { APP_DISPLAY_NAME } from '@shared/data/presets/zhishu'
 import type { OutputFor } from '@shared/ipc/types'
 
 const logger = loggerService.withContext('ObsidianExportDialog')
@@ -211,7 +212,7 @@ const PopupContainer: React.FC<PopupContainerProps> = ({
   const [properties, setProperties] = useState({
     tags: obsidianTags || '',
     createdAt: new Date().toISOString().split('T')[0],
-    source: 'Cherry Studio'
+    source: APP_DISPLAY_NAME
   })
   const [newNote, setNewNote] = useState<NoteDraft>({ title, processingMethod })
   const [selection, setSelection] = useState<{ entry: FileInfo; note?: NoteDraft }>()

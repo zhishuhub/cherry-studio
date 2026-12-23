@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { useTopicMenuActions } from '@renderer/components/chat/actions/useTopicMenuActions'
 import { commandService } from '@renderer/services/command'
@@ -48,6 +48,17 @@ function createTopicActionFixture(overrides: Partial<TopicActionContext> = {}): 
 }
 
 describe('topic context menu actions', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('saves to the knowledge base except in the Zhishu build, which has none', () => {
+    const ids = () => resolveTopicMenuActions(createTopicActionFixture()).map((action) => action.id)
+    expect(ids()).toContain('topic.save-knowledge')
+
+    vi.stubGlobal('__ZHISHU_MANAGED__', true)
+    expect(ids()).not.toContain('topic.save-knowledge')
+    expect(ids()).toContain('topic.save-notes')
+  })
+
   it('keeps recoverable archive separate from permanent deletion', async () => {
     const dispatch = vi.fn()
     const { result, rerender } = renderHook(

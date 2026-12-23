@@ -36,6 +36,7 @@ import { BUILTIN_AGENT_ROLE, isSealedBuiltinAgentRole } from '@shared/ai/builtin
 import { LEGACY_DSH_TOOL_PREFIX } from '@shared/ai/retiredAgentRuntime'
 import type { AgentPermissionMode, UpdateAgentDto } from '@shared/data/api/schemas/agents'
 import { AGENT_WORKSPACE_TYPE } from '@shared/data/api/schemas/agentWorkspaces'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { UniqueModelId } from '@shared/data/types/model'
 import type { AgentMemoryFileKey } from '@shared/ipc/schemas/agent'
 import type { InstalledSkill } from '@shared/types/skill'
@@ -105,7 +106,8 @@ function agentSubPages(resource: AgentDetail): Set<EditSubPage> {
     'channels',
     'tasks',
     ...(caps.skills && !sealedSkills ? (['skills'] as const) : []),
-    ...(caps.knowledgeBases ? (['knowledge'] as const) : []),
+    // The Zhishu build hides the knowledge base.
+    ...(caps.knowledgeBases && !isZhishuManaged() ? (['knowledge'] as const) : []),
     ...(caps.mcp ? (['mcp'] as const) : [])
   ])
 }

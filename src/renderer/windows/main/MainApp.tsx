@@ -36,6 +36,7 @@ import { registerImageModeChooser } from '@renderer/services/imageExportModeChoo
 import { getSidebarDefaultLandingUrl } from '@renderer/utils/sidebar'
 import { WindowFileEditRecovery } from '@renderer/windows/WindowFileEditRecovery'
 import type { Tab } from '@shared/data/cache/cacheValueTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { AppShell } from './AppShell'
 import { useAppUpdateHandler } from './hooks/useAppUpdateHandler'
@@ -47,6 +48,7 @@ import { PrivacyPolicyUpdateGate } from './privacy/PrivacyPolicyUpdateGate'
 
 const logger = loggerService.withContext('MainApp')
 const OnboardingPage = lazy(() => import('./onboarding/OnboardingPage'))
+const ZhishuGate = lazy(() => import('./zhishu/ZhishuGate'))
 
 function MainContentReady(): null {
   useLayoutEffect(() => {
@@ -126,7 +128,9 @@ export function MainWindowContent(): React.ReactElement {
   const sidebarShortcutRegistry = useMemo(() => new SidebarShortcutRegistry(CORE_SIDEBAR_SHORTCUT_PROVIDERS), [])
   const privacyUpdateRequired = useIsPrivacyUpdateRequired()
   // Onboarding collects privacy consent itself, so the gate only owns the window afterwards.
-  const privacyGateOpen = providerSetupStatus !== 'pending' && privacyUpdateRequired
+  // Zhishu Workbench sends no usage data and never shows the upstream privacy prompt.
+  const zhishuManaged = isZhishuManaged()
+  const privacyGateOpen = !zhishuManaged && providerSetupStatus !== 'pending' && privacyUpdateRequired
 
   const initialDefaultTab = useMemo<Tab>(
     () => ({
@@ -144,7 +148,12 @@ export function MainWindowContent(): React.ReactElement {
     <TabsProvider initialDefaultTab={initialDefaultTab}>
       <SidebarShortcutRegistryProvider registry={sidebarShortcutRegistry}>
         <MandatoryGateProvider open={privacyGateOpen}>
-          {providerSetupStatus === 'pending' ? (
+          {zhishuManaged ? (
+            <Suspense fallback={<BootFallback />}>
+              <ZhishuGate fallback={<BootFallback />} />
+              <MainContentReady />
+            </Suspense>
+          ) : providerSetupStatus === 'pending' ? (
             <Suspense fallback={<BootFallback />}>
               <OnboardingPage />
               <MainContentReady />
@@ -165,7 +174,7 @@ export function MainWindowContent(): React.ReactElement {
           <WindowFileEditRecovery />
           <DictationShortcutHost />
           <VoicePlaybackHost />
-          {providerSetupStatus === 'pending' ? null : <PrivacyPolicyUpdateGate />}
+          {providerSetupStatus === 'pending' || zhishuManaged ? null : <PrivacyPolicyUpdateGate />}
           <QuitConfirmationHost />
           {providerSetupStatus === 'pending' ? null : <OnboardingGuideHost guides={MAIN_WINDOW_ONBOARDING_GUIDES} />}
         </MandatoryGateProvider>

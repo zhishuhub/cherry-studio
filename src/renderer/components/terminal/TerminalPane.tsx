@@ -7,6 +7,7 @@ import { useRightPanelState } from '@renderer/components/chat/panes/Shell'
 import { ipcApi } from '@renderer/ipc'
 import { attachGeneratedText } from '@renderer/services/EventService'
 import { buildAgentSessionTopicId } from '@shared/ai/agentSessionTopic'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { TerminalResourceState } from '@shared/types/terminal'
 import type { WorkspaceUsageRecord } from '@shared/types/workspaceUsage'
 
@@ -79,13 +80,15 @@ export function TerminalPane({
               <span role="status" className="flex-1">
                 {t('terminal.ended')}
               </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={terminal.creating}
-                onClick={() => (onNewTerminal ? onNewTerminal() : void terminal.create())}>
-                {t('terminal.new_terminal')}
-              </Button>
+              {!isZhishuManaged() && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={terminal.creating}
+                  onClick={() => (onNewTerminal ? onNewTerminal() : void terminal.create())}>
+                  {t('terminal.new_terminal')}
+                </Button>
+              )}
             </div>
           )}
           {resource.kind === 'pty' && (resource.cleanup !== 'confirmed' || resource.screenAvailable) ? (
@@ -120,13 +123,15 @@ export function TerminalPane({
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center text-sm text-muted-foreground">
           <TerminalSquare className="size-8" aria-hidden />
           <p>{t(activeTerminalId ? 'terminal.unavailable' : 'terminal.empty')}</p>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={terminal.creating}
-            onClick={() => (onNewTerminal ? onNewTerminal() : void terminal.create())}>
-            {t('terminal.new_terminal')}
-          </Button>
+          {!isZhishuManaged() && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={terminal.creating}
+              onClick={() => (onNewTerminal ? onNewTerminal() : void terminal.create())}>
+              {t('terminal.new_terminal')}
+            </Button>
+          )}
         </div>
       )}
     </div>

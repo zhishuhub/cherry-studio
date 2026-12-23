@@ -1,0 +1,314 @@
+import { mutate } from 'swr'
+
+import { dataApiService } from '@data/DataApiService'
+import { preferenceService } from '@data/PreferenceService'
+import { loggerService } from '@logger'
+import i18n from '@renderer/i18n/resolver'
+import { ipcApi } from '@renderer/ipc'
+import {
+  chunkArray,
+  fetchResolvedProviderModels,
+  resolveCreateModelEndpointTypes,
+  toCreateModelDto
+} from '@renderer/pages/settings/ProviderSettings'
+import { toast } from '@renderer/services/toast'
+import { classifyError } from '@renderer/utils/errorClassifier'
+import { serializeToastError } from '@renderer/utils/errorToast'
+import { isProtectedBuiltinAgentRole } from '@shared/ai/builtinAgent'
+import { ASSISTANTS_MAX_LIMIT } from '@shared/data/api/schemas/assistants'
+import { MODELS_BULK_UPDATE_MAX_ITEMS, MODELS_RECONCILE_MAX_ITEMS } from '@shared/data/api/schemas/models'
+import type { UnifiedPreferenceType } from '@shared/data/preference/preferenceTypes'
+import { CHERRYAI_DEFAULT_UNIQUE_MODEL_ID } from '@shared/data/presets/cherryai'
+import { ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
+import { createUniqueModelId, type Model, type UniqueModelId } from '@shared/data/types/model'
+import type { ZhishuStatus } from '@shared/ipc/schemas/zhishu'
+import { LATEST_PRIVACY_POLICY_VERSION } from '@shared/utils/constants'
+
+import {
+  defaultCapabilities,
+  findRetiredModels,
+  needsPaintingDefault,
+  needsSiteModel,
+  pickDefaultModel,
+  planDefaultModelUpdates
+} from './zhishuDefaults'
+
+const logger = loggerService.withContext('ZhishuAccount')
+
+type ZhishuSignIn = { recommended: string }
+
+type ZhishuModelSync = {
+  /** The local models after the sync, retired ones included. */
+  models: Model[]
+  /** Local models the site stopped offering; deleted once defaults have moved off them. */
+  retired: ReadonlySet<UniqueModelId>
+}
+
+/** A sign-in in this window that has not been prepared yet, with the site's recommended model. */
+let pendingSignIn: ZhishuSignIn | null = null
+/** A sign-in whose preparation failed; a retry or a model refresh still applies its recommended model. */
+let failedSignIn: ZhishuSignIn | null = null
+let syncInFlight: Promise<ZhishuModelSync> | null = null
+
+/**
+ * Adds the models the site offers to this account and reports the ones it stopped offering. Concurrent callers
+ * share one run, so a startup refresh never races a sign-in.
+ */
+function syncZhishuModels(): Promise<ZhishuModelSync> {
+  syncInFlight ??= runModelSync().finally(() => {
+    syncInFlight = null
+  })
+  return syncInFlight
+}
+
+async function runModelSync(): Promise<ZhishuModelSync> {
+  const provider = await dataApiService.get(`/providers/${ZHISHU_PROVIDER_ID}`)
+  const { models: remote } = await fetchResolvedProviderModels(ZHISHU_PROVIDER_ID)
+  const existing = await dataApiService.get('/models', { query: { providerId: ZHISHU_PROVIDER_ID } })
+  const existingIds = new Set<UniqueModelId>(existing.map((model) => model.id))
+  const retired = new Set(findRetiredModels(existing, new Set<string>(remote.map((model) => model.id))))
+  const toAdd = remote
+    .filter((model) => model.name?.trim() && !existingIds.has(model.id))
+    .map((model) => {
+      const dto = toCreateModelDto(ZHISHU_PROVIDER_ID, model, resolveCreateModelEndpointTypes(provider, model))
+      const capabilities = defaultCapabilities(model)
+      return capabilities ? { ...dto, capabilities } : dto
+    })
+
+  let models: Model[] = [...existing]
+  for (const chunk of chunkArray(toAdd, MODELS_RECONCILE_MAX_ITEMS)) {
+    models = await dataApiService.post(`/providers/${ZHISHU_PROVIDER_ID}/models:reconcile`, {
+      body: { toAdd: chunk, toRemove: [] }
+    })
+  }
+  // Rows added before unknown models got default capabilities.
+  const patches = models.flatMap((model) => {
+    const capabilities = defaultCapabilities(model)
+    return capabilities ? [{ uniqueModelId: model.id, patch: { capabilities } }] : []
+  })
+  for (const chunk of chunkArray(patches, MODELS_BULK_UPDATE_MAX_ITEMS)) {
+    await dataApiService.patch('/models', { body: chunk })
+  }
+  if (patches.length > 0) models = await dataApiService.get('/models', { query: { providerId: ZHISHU_PROVIDER_ID } })
+  logger.info('Synced Zhishu models', { added: toAdd.length, patched: patches.length, retired: retired.size })
+  return { models, retired }
+}
+
+/** Deletes retired models, except ones still set as a default (the painting default included). */
+async function removeRetiredModels(retired: ReadonlySet<UniqueModelId>): Promise<void> {
+  if (retired.size === 0) return
+  const defaults = await preferenceService.getMultiple({
+    chat: 'chat.default_model_id',
+    quick: 'feature.quick_assistant.model_id',
+    translate: 'feature.translate.model_id',
+    painting: 'feature.paintings.default_model_id'
+  })
+  const inUse = new Set<string | null>(Object.values(defaults))
+  for (const modelId of retired) {
+    if (inUse.has(modelId)) continue
+    try {
+      await dataApiService.delete(`/models/${modelId}`)
+    } catch (error) {
+      logger.info('Kept a model the site no longer offers (still in use)', { modelId, error })
+    }
+  }
+}
+
+/** Models, then defaults, then removals: defaults move off a retired model before it is deleted. */
+async function refreshZhishuModels(signIn: ZhishuSignIn | null): Promise<void> {
+  const { models, retired } = await syncZhishuModels()
+  await applyZhishuDefaults(
+    models.filter((model) => !retired.has(model.id)),
+    signIn?.recommended ?? ''
+  )
+  await removeRetiredModels(retired)
+  if (failedSignIn === signIn) failedSignIn = null
+}
+
+/** 「刷新模型列表」: the same model sync, defaults and clean-up as on start. */
+export function refreshZhishuAccountModels(): Promise<void> {
+  return refreshZhishuModels(failedSignIn)
+}
+
+const SYNC_FAILURE_TOAST = 'zhishu-model-sync-failed'
+
+/** The cause in plain words where the error tells it. */
+function syncFailureReason(error: unknown): string | undefined {
+  const { category, i18nKey } = classifyError(serializeToastError(error))
+  if (category === 'network' || category === 'proxy') return i18n.t('zhishu.error.network')
+  if (category === 'auth') return i18n.t('zhishu.login.expired')
+  return category === 'unknown' ? undefined : i18n.t(i18nKey)
+}
+
+/** A notice that stays until dismissed: the site's models could not be read, with a retry. */
+export function showZhishuSyncFailure(error: unknown, retry: () => void): void {
+  toast.error({
+    key: SYNC_FAILURE_TOAST,
+    title: i18n.t('zhishu.error.models_sync_failed'),
+    description: syncFailureReason(error),
+    timeout: 0,
+    action: {
+      label: i18n.t('common.retry'),
+      onClick: () => {
+        toast.closeToast(SYNC_FAILURE_TOAST)
+        retry()
+      }
+    }
+  })
+}
+
+/**
+ * Points every assistant that cannot chat here (see `needsSiteModel`) at `modelId`, not just a lone seeded one: users
+ * who added assistants before the site listed any model kept the default one on the hidden upstream free model.
+ */
+async function moveStrandedAssistantsTo(modelId: UniqueModelId): Promise<void> {
+  let page = 1
+  let fetched = 0
+  let total = 0
+  do {
+    const response = await dataApiService.get('/assistants', { query: { limit: ASSISTANTS_MAX_LIMIT, page } })
+    const stranded = response.items.filter((assistant) => needsSiteModel(assistant.modelId))
+    await Promise.all(
+      stranded.map((assistant) => dataApiService.patch(`/assistants/${assistant.id}`, { body: { modelId } }))
+    )
+    if (response.items.length === 0) break
+    fetched += response.items.length
+    total = response.total
+    page += 1
+  } while (fetched < total)
+}
+
+/** Points assistants that cannot chat here, and built-in agents shipped on the upstream free model, at `modelId`. */
+async function moveSeededResourcesTo(modelId: UniqueModelId): Promise<void> {
+  await moveStrandedAssistantsTo(modelId)
+
+  const limit = 500
+  let page = 1
+  let fetched = 0
+  let agentTotal = 0
+  do {
+    const response = await dataApiService.get('/agents', { query: { limit, page } })
+    const seeded = response.items.filter(
+      (agent) =>
+        isProtectedBuiltinAgentRole(agent.configuration?.builtin_role) &&
+        (agent.model === null || agent.model === CHERRYAI_DEFAULT_UNIQUE_MODEL_ID)
+    )
+    await Promise.all(seeded.map((agent) => dataApiService.patch(`/agents/${agent.id}`, { body: { model: modelId } })))
+    if (response.items.length === 0) break
+    fetched += response.items.length
+    agentTotal = response.total
+    page += 1
+  } while (fetched < agentTotal)
+}
+
+const UPSTREAM_BACKUP_FOLDER = '/cherry-studio'
+const ZHISHU_BACKUP_FOLDER = '/ZhishuStudio'
+const UPSTREAM_SELECTION_SEARCH = 'Google|https://www.google.com/search?q={{queryString}}'
+const ZHISHU_SELECTION_SEARCH = 'Baidu|https://www.baidu.com/s?wd={{queryString}}'
+
+/**
+ * Settles defaults for the Zhishu account. Idempotent, so it runs on every start: default models
+ * that are unset or not among `models` (the account's models the site still offers) move to the
+ * site's recommendation, the painting default takes the site's image model, and the upstream
+ * first-run wizard and privacy prompt are marked done (this build sends no usage data).
+ */
+export async function applyZhishuDefaults(models: Model[], recommended: string): Promise<void> {
+  const chosen = pickDefaultModel(models, recommended)
+  const { webdavPath, nutstorePath, painting, selectionActions, ...current } = await preferenceService.getMultiple({
+    chat: 'chat.default_model_id',
+    quick: 'feature.quick_assistant.model_id',
+    translate: 'feature.translate.model_id',
+    painting: 'feature.paintings.default_model_id',
+    webdavPath: 'data.backup.webdav.path',
+    nutstorePath: 'data.backup.nutstore.path',
+    selectionActions: 'feature.selection.action_items'
+  })
+  const updates: Partial<UnifiedPreferenceType> = {
+    'app.onboarding.provider_setup.status': 'completed',
+    'app.privacy.data_collection.enabled': false,
+    'app.privacy.policy_version': LATEST_PRIVACY_POLICY_VERSION,
+    // The upstream default painting provider is hidden here; the Zhishu provider draws through the site.
+    'feature.paintings.default_provider': ZHISHU_PROVIDER_ID
+  }
+  // Cloud backups go to a folder named after this app unless the user picked one.
+  if (webdavPath === UPSTREAM_BACKUP_FOLDER) updates['data.backup.webdav.path'] = ZHISHU_BACKUP_FOLDER
+  if (nutstorePath === UPSTREAM_BACKUP_FOLDER) updates['data.backup.nutstore.path'] = ZHISHU_BACKUP_FOLDER
+  // Google does not open in mainland China: the selection toolbar's search starts on Baidu unless the user changed it.
+  if (selectionActions.some((item) => item.searchEngine === UPSTREAM_SELECTION_SEARCH)) {
+    updates['feature.selection.action_items'] = selectionActions.map((item) =>
+      item.searchEngine === UPSTREAM_SELECTION_SEARCH ? { ...item, searchEngine: ZHISHU_SELECTION_SEARCH } : item
+    )
+  }
+  if (needsPaintingDefault(painting)) {
+    try {
+      const { model } = await ipcApi.request('zhishu.get_tool_key', { tool: 'image' })
+      if (model) updates['feature.paintings.default_model_id'] = createUniqueModelId(ZHISHU_PROVIDER_ID, model)
+    } catch (error) {
+      // Only the image tool waits on this; the painting page asks the site again on its own.
+      logger.warn('Reading the site image model failed', error as Error)
+    }
+  }
+  if (chosen) {
+    Object.assign(updates, planDefaultModelUpdates(models, current, chosen))
+    await moveSeededResourcesTo(chosen.id)
+  }
+  await preferenceService.setMultiple(updates, { optimistic: false })
+}
+
+/** Brings models and defaults in line with the account; the login gate runs it after each sign-in and start. */
+export async function prepareZhishuAccount(): Promise<void> {
+  const pending = pendingSignIn
+  // Per-tool CLI keys belong to the account; a new sign-in must not reuse the previous account's.
+  void mutate((key) => Array.isArray(key) && key[0] === 'zhishu/tool-key', undefined, { revalidate: false })
+  try {
+    // The only search and page-fetch services this build lists. Set before the model sync, whose failure must not
+    // leave the upstream defaults (a third-party search the settings no longer show) in place.
+    await preferenceService.setMultiple(
+      {
+        'chat.web_search.default_search_keywords_provider': 'zhishu',
+        'chat.web_search.default_fetch_urls_provider': 'fetch'
+      },
+      { optimistic: false }
+    )
+    await refreshZhishuModels(pending ?? failedSignIn)
+  } catch (error) {
+    if (pending && pendingSignIn === pending) failedSignIn = pending
+    throw error
+  } finally {
+    // Cleared even on failure: the next start prepares again, and the window must not wait forever.
+    if (pendingSignIn === pending) pendingSignIn = null
+  }
+}
+
+/** True between a sign-in in this window and the end of its preparation. */
+export function hasPendingZhishuSignIn(): boolean {
+  return pendingSignIn !== null
+}
+
+/** Browser authorization in main. Models and defaults follow in `prepareZhishuAccount`. */
+export async function loginToZhishu(site: string): Promise<ZhishuStatus> {
+  const { status, defaultModel } = await ipcApi.request('zhishu.login', { site })
+  pendingSignIn = { recommended: defaultModel }
+  failedSignIn = null
+  return status
+}
+
+/** Sign-in with a login code copied on the website. */
+export async function loginToZhishuWithCode(code: string): Promise<ZhishuStatus> {
+  const { status, defaultModel } = await ipcApi.request('zhishu.code_login', { code })
+  pendingSignIn = { recommended: defaultModel }
+  failedSignIn = null
+  return status
+}
+
+/** In-app sign-in with the account name (or email) and password. */
+export async function loginToZhishuWithPassword(
+  site: string,
+  username: string,
+  password: string
+): Promise<ZhishuStatus> {
+  const { status, defaultModel } = await ipcApi.request('zhishu.password_login', { site, username, password })
+  pendingSignIn = { recommended: defaultModel }
+  failedSignIn = null
+  return status
+}

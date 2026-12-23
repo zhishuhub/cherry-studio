@@ -1,5 +1,6 @@
 import { getLocalAgentModelSupport } from '@shared/ai/localAgentModel'
 import { MODEL_CONFIGURED_CLI_TOOL_IDS, type ModelConfiguredCli } from '@shared/cliConfig'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import { ENDPOINT_TYPE, type EndpointType, type Model } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
 import { CodeCli } from '@shared/types/codeCli'
@@ -76,7 +77,9 @@ export function filterCliProviders(tool: CodeCli | ModelConfiguredCli, providers
     (provider) =>
       provider.isEnabled &&
       !isCherryAIProvider(provider) &&
-      (tool === CodeCli.OPENCLAW || !isLoginBasedProvider(provider))
+      (tool === CodeCli.OPENCLAW || !isLoginBasedProvider(provider)) &&
+      // The Zhishu build configures CLIs with its signed-in account only.
+      (!isZhishuManaged() || provider.id === ZHISHU_PROVIDER_ID)
   )
 }
 

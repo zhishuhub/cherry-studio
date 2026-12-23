@@ -1,5 +1,6 @@
 import i18n from '@renderer/i18n/resolver'
 import { parseAppRouteUrl } from '@renderer/utils/appRouteUrl'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 const pathnameOf = (url: string) => parseAppRouteUrl(url)?.pathname ?? ''
 
@@ -11,7 +12,8 @@ const routeTitleKeys: Record<string, string> = {
   '/app/agents': 'title.work',
   '/app/scheduled-tasks': 'settings.scheduledTasks.title',
   '/app/paintings': 'title.paintings',
-  '/app/marketplace': 'extensions.title',
+  // Same name as the sidebar entry: the Zhishu build puts the site's skill square here.
+  '/app/marketplace': isZhishuManaged() ? 'zhishu.skills.title' : 'extensions.title',
   '/app/translate': 'title.translate',
   '/app/launchpad': 'title.launchpad',
   '/app/mini-app': 'miniApp.title',

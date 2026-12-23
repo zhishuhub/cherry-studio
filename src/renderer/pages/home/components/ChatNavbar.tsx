@@ -1,9 +1,13 @@
-import type { FC, ReactNode } from 'react'
+import { type FC, lazy, type ReactNode, Suspense } from 'react'
 
 import { usePreference } from '@data/hooks/usePreference'
 import { ConversationSidebarToggleButton } from '@renderer/components/chat/shell/ConversationSidebarToggleButton'
 import { ConversationTopBarPortalHost } from '@renderer/components/chat/shell/ConversationTopBarPortal'
 import { NavbarHeader } from '@renderer/components/Navbar'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+
+// Zhishu build only: loaded on demand so the upstream chat bar pulls in none of the account code.
+const ZhishuBalanceChip = lazy(() => import('@renderer/components/ZhishuBalanceChip'))
 
 interface HeaderNavbarProps {
   conversationControls?: ReactNode
@@ -34,6 +38,11 @@ const HeaderNavbar: FC<HeaderNavbarProps> = ({
           )}
           <ConversationTopBarPortalHost>{conversationControls}</ConversationTopBarPortalHost>
         </div>
+        {isZhishuManaged() && (
+          <Suspense fallback={null}>
+            <ZhishuBalanceChip />
+          </Suspense>
+        )}
       </div>
     </NavbarHeader>
   )

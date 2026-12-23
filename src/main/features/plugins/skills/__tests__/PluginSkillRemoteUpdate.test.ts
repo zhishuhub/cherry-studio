@@ -26,6 +26,8 @@ const notifyDataApiDataChangeMock = vi.hoisted(() => vi.fn())
 vi.mock('../skillRemoteSource', () => ({ fetchRemoteSkill: fetchRemoteSkillMock }))
 vi.mock('@data/dataApiDataChange', () => ({ notifyDataApiDataChange: notifyDataApiDataChangeMock }))
 
+import { deriveDeterministicPluginId } from '../../package/containment'
+import type { PluginManagerService } from '../../PluginManagerService'
 import { applyLegacySkillRemoteUpdate, checkLegacySkillRemoteUpdate } from '../PluginSkillDistribution'
 
 const SKILL_ID = '11111111-1111-4111-8111-111111111111'
@@ -164,6 +166,36 @@ describe('PluginSkillDistribution legacy remote updates', () => {
       applyLegacySkillRemoteUpdate({ skillId: SKILL_ID, revision: 'unused', overwriteLocalChanges: false })
     ).rejects.toMatchObject({ code: skillErrorCodes.REMOTE_UNSUPPORTED })
     expect(fetchRemoteSkillMock).not.toHaveBeenCalled()
+  })
+
+  it('checks and reinstalls a skill installed on its own in the Zhishu build, which has no plugin page', async () => {
+    vi.stubGlobal('__ZHISHU_MANAGED__', true)
+    try {
+      await writeSkill(path.join(skillsRoot, 'writer'), { supportingContent: 'echo baseline\n' })
+      const sourcePluginId = deriveDeterministicPluginId('skill', SOURCE_URL, 'writer')
+      await seedSkill(SKILL_ID, 'writer', { source: 'plugin', sourcePluginId })
+      const install = vi.fn(async () => ({ projectedSkills: [agentGlobalSkillService.getById(SKILL_ID)] }))
+      const manager = { installStagedDirectoryDirect: install } as unknown as PluginManagerService
+
+      fetchRemoteSkillMock.mockImplementation(() => createFetchedSkill('1.0.0', 'echo baseline\n'))
+      await expect(checkLegacySkillRemoteUpdate(SKILL_ID)).resolves.toMatchObject({ state: 'up_to_date' })
+
+      fetchRemoteSkillMock.mockImplementation(() => createFetchedSkill('2.0.0', 'echo remote\n'))
+      const check = await checkLegacySkillRemoteUpdate(SKILL_ID)
+      if (check.state !== 'available') throw new Error('Expected an available update')
+      const options = { skillId: SKILL_ID, revision: check.revision, overwriteLocalChanges: false }
+      await expect(applyLegacySkillRemoteUpdate({ ...options, revision: 'old' }, manager)).rejects.toMatchObject({
+        code: skillErrorCodes.REMOTE_STALE
+      })
+      expect(install).not.toHaveBeenCalled()
+
+      await applyLegacySkillRemoteUpdate(options, manager)
+      expect(install).toHaveBeenCalledWith(
+        expect.objectContaining({ pluginIdOverride: sourcePluginId, allowUpgrade: true })
+      )
+    } finally {
+      vi.stubGlobal('__ZHISHU_MANAGED__', false)
+    }
   })
 
   it('checks a dirty Skill, refuses implicit overwrite, then applies the confirmed remote version in place', async () => {

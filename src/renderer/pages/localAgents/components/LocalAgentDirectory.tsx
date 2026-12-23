@@ -76,8 +76,10 @@ import {
   type LocalAgentUninstallResult,
   type LocalAgentPreset
 } from '@shared/ai/localAgent'
+import { isZhishuCliTool } from '@shared/cliConfig'
 import { AGENTS_MAX_LIMIT, type AgentEntity } from '@shared/data/api/schemas/agents'
 import { CODE_CLI_TOOL_PRESETS } from '@shared/data/presets/codeCliTools'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { CodeCli } from '@shared/types/codeCli'
 import { AbsoluteFilePathSchema } from '@shared/types/file'
 import { LOCAL_AGENT_WEB_UI_IDS } from '@shared/types/managedTool'
@@ -153,6 +155,9 @@ const logger = loggerService.withContext('LocalAgentDirectory')
 function presetDisplayName(preset: LocalAgentPreset, savedName?: string) {
   if ((preset.id === 'qoder' || preset.id === 'qoder-global') && (savedName === 'Qoder' || savedName === 'Qoder CN'))
     return preset.name
+  // In the Zhishu build OpenCode is how the site's Gemini group is reached; product names are not translated.
+  if (isZhishuManaged() && preset.id === 'opencode' && (savedName ?? preset.name) === preset.name)
+    return `${preset.name} · Gemini`
   if (preset.id === 'codebuddy-code' && (savedName === 'Codebuddy Code' || savedName === 'CodeBuddy Code'))
     return preset.name
   return savedName ?? preset.name
@@ -282,7 +287,10 @@ export function LocalAgentDirectory({
     agentOrder.map((id, index) => [id === 'cli:deepseek-harness' || id === 'cli:openclaw' ? id.slice(4) : id, index])
   )
   const entries = [
-    ...LOCAL_AGENT_PRESETS.filter((preset) => !preset.retired).map((preset) => {
+    // The Zhishu build offers the agents the site issues a key for.
+    ...LOCAL_AGENT_PRESETS.filter(
+      (preset) => !preset.retired && (!isZhishuManaged() || isZhishuCliTool(preset.id))
+    ).map((preset) => {
       const agent = localAgents.find((a) => a.localRuntime?.presetId === preset.id)
       return { id: preset.id, name: presetDisplayName(preset, agent?.name), preset, agent }
     }),
@@ -854,12 +862,14 @@ export function LocalAgentDetails({
       setOpeningChat(false)
     }
   }
+  // Zhishu agents run on the site's key for each tool, so a sign-in failure means that key, not a CLI account.
+  const zhishu = isZhishuManaged()
   const checkError = (response: LocalAgentCheckResult) =>
     response.status === 'not-installed'
-      ? t('local_agents.install_required')
+      ? t(zhishu ? 'zhishu.cli.install_required' : 'local_agents.install_required')
       : [
           response.status === 'authentication-required'
-            ? t('local_agents.login_required')
+            ? t(zhishu ? 'zhishu.cli.key_unavailable' : 'local_agents.login_required')
             : response.status === 'incompatible'
               ? t('local_agents.incompatible')
               : t('common.error'),
@@ -898,6 +908,12 @@ export function LocalAgentDetails({
     try {
       const response = await onInstall(preset.id, targetVersion, systemOnly)
       if (response.ok) setConnection(undefined)
+      // There is no CLI sign-in to wait for in the Zhishu build, so a fresh install is switched on right away.
+      if (response.ok && !targetVersion && zhishu) {
+        if (initial.enabled || (await save({ enabled: true }, agent?.name ?? preset.name, 'toggle')))
+          setResult({ ok: true, message: t('zhishu.cli.install_ready') })
+        return
+      }
       setResult({
         ok: response.ok,
         installRetry: response.ok ? undefined : { targetVersion, systemOnly },
@@ -1104,7 +1120,7 @@ export function LocalAgentDetails({
           <span className="block">{t('settings.models.manage.sync_pull_failed')}</span>
         )}
         {classifiedError?.kind === 'authentication'
-          ? t('local_agents.sign_in_required')
+          ? t(zhishu ? 'zhishu.cli.key_unavailable' : 'local_agents.sign_in_required')
           : classifiedError?.kind === 'region'
             ? t('local_agents.auth_region_unavailable')
             : classifiedError?.message}
@@ -1155,7 +1171,8 @@ export function LocalAgentDetails({
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               <LocalAgentIcon presetId={preset?.id} size={26} variant="card" />
               <h1 className="truncate text-sm leading-5 font-medium text-foreground">
-                {preset ? (
+                {/* The Zhishu build does not send beginners to the CLIs' English upstream docs. */}
+                {preset && !zhishu ? (
                   <a
                     className="text-inherit no-underline focus-visible:underline focus-visible:outline-hidden"
                     href={preset.helpUrl}
@@ -1199,19 +1216,22 @@ export function LocalAgentDetails({
                     <Settings2 className="size-3.5" aria-hidden />
                   </Button>
                 </Tooltip>
-                <Button
-                  asChild
-                  variant="link"
-                  size="sm"
-                  className="px-1 text-muted-foreground hover:text-foreground focus-visible:text-foreground">
-                  <a
-                    href={LOCAL_AGENTS_FEEDBACK_ISSUE_URL}
-                    onClick={openExternalWebsiteFromLink}
-                    onAuxClick={openExternalWebsiteFromLink}>
-                    {t('settings.about.feedback.button')}
-                    <ArrowUpRight className="size-3" aria-hidden />
-                  </a>
-                </Button>
+                {/* The feedback goes to an upstream issue, which the Zhishu build does not offer. */}
+                {!zhishu && (
+                  <Button
+                    asChild
+                    variant="link"
+                    size="sm"
+                    className="px-1 text-muted-foreground hover:text-foreground focus-visible:text-foreground">
+                    <a
+                      href={LOCAL_AGENTS_FEEDBACK_ISSUE_URL}
+                      onClick={openExternalWebsiteFromLink}
+                      onAuxClick={openExternalWebsiteFromLink}>
+                      {t('settings.about.feedback.button')}
+                      <ArrowUpRight className="size-3" aria-hidden />
+                    </a>
+                  </Button>
+                )}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -1292,7 +1312,7 @@ export function LocalAgentDetails({
                           {connection.status === 'ready'
                             ? t('agent.channels.connected')
                             : connection.status === 'authentication-required'
-                              ? t('local_agents.login_required')
+                              ? t(zhishu ? 'zhishu.cli.key_unavailable_short' : 'local_agents.login_required')
                               : t('local_agents.check_failed')}
                           {connection.status === 'ready' &&
                             connection.peerVersion &&
@@ -1347,7 +1367,8 @@ export function LocalAgentDetails({
                 {!available && detection?.terminalPath && terminalButton}
                 {available ? (
                   <>
-                    {preset?.credentialScope !== 'provider' && (sdk || isAcp || preset?.loginArgs) && (
+                    {/* Zhishu agents run on the site's keys, never the CLI's own account. */}
+                    {!zhishu && preset?.credentialScope !== 'provider' && (sdk || isAcp || preset?.loginArgs) && (
                       <LocalAgentLogin
                         config={initial}
                         agent={agent}

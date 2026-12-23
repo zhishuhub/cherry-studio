@@ -38,6 +38,7 @@ import {
   CONFIG_UPDATE_TOOL_NAME
 } from '@shared/ai/builtinTools'
 import { buildRawMcpToolName, CHERRY_MCP_SERVER, isAgentMcpToolDisabled } from '@shared/ai/tools/cherryToolIdentity'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 import { ChannelConfigSchema } from '@shared/data/types/channel'
 
 import type { AutonomyToolsContext } from './cherryAutonomyTools'
@@ -477,7 +478,7 @@ function assertConfigMutationAuthorized(ctx: AutonomyToolsContext): void {
   const interaction = application.get('AgentSessionRuntimeService').getInteractionState(ctx.sessionId)
   if (interaction.currentTurn === 'headless') {
     throw new Error(
-      'Headless channel or scheduled turns cannot mutate agent configuration. Ask the user to make this change in Cherry Studio.'
+      `Headless channel or scheduled turns cannot mutate agent configuration. Ask the user to make this change in ${APP_LATIN_NAME}.`
     )
   }
 }

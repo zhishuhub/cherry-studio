@@ -43,6 +43,7 @@ import {
   validateBinaryToolDefinition
 } from '@shared/data/presets/binaryTools'
 import { CODE_CLI_TOOL_PRESETS, CODE_CLI_TOOL_PRESET_BY_EXECUTABLE } from '@shared/data/presets/codeCliTools'
+import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
 import type {
   BinaryApplication,
   BinaryAvailability,
@@ -2197,7 +2198,7 @@ export class BinaryManager extends BaseService {
               if (source === 'system') {
                 return {
                   kind: 'failed',
-                  error: `Cannot satisfy ${name}@${targetVersion}: source=system; installed version cannot be verified. Cherry Studio cannot update or replace this system installation. Manage it outside Cherry Studio, or omit the version target (requestedVersion in cli_install) to use the available executable.`
+                  error: `Cannot satisfy ${name}@${targetVersion}: source=system; installed version cannot be verified. ${APP_LATIN_NAME} cannot update or replace this system installation. Manage it outside ${APP_LATIN_NAME}, or omit the version target (requestedVersion in cli_install) to use the available executable.`
                 }
               }
               const version = availability.version
@@ -2205,7 +2206,7 @@ export class BinaryManager extends BaseService {
               if (requested === null || !version || requested !== semverValid(version)) {
                 return {
                   kind: 'failed',
-                  error: `Cannot satisfy ${name}@${targetVersion}: source=bundled; bundled version=${version ?? 'unknown (version marker missing or empty)'}. The requested version could not be verified as an exact semantic-version match. Omit the version target (requestedVersion in cli_install) to use the bundled copy, or update/reinstall Cherry Studio; bundled tools cannot be updated independently.`
+                  error: `Cannot satisfy ${name}@${targetVersion}: source=bundled; bundled version=${version ?? 'unknown (version marker missing or empty)'}. The requested version could not be verified as an exact semantic-version match. Omit the version target (requestedVersion in cli_install) to use the bundled copy, or update/reinstall ${APP_LATIN_NAME}; bundled tools cannot be updated independently.`
                 }
               }
             }

@@ -48,6 +48,7 @@ import { messageService } from '@main/data/services/MessageService'
 import { modelService } from '@main/data/services/ModelService'
 import { providerService } from '@main/data/services/ProviderService'
 import { t } from '@main/i18n'
+import { zhishuAccountService } from '@main/services/zhishu/ZhishuAccountService'
 import { installBuiltinSkills } from '@main/utils/builtinSkills'
 import { downloadImageAsBase64, downloadPublicImageAsBase64 } from '@main/utils/downloadAsBase64'
 import { isAgentSessionTopic } from '@shared/ai/agentSessionTopic'
@@ -68,10 +69,17 @@ import type { AiToolApprovalRespondRequest, AiToolApprovalRespondResponse } from
 import { isDataApiNotFoundError } from '@shared/data/api/errors'
 import type { JobSnapshot } from '@shared/data/api/schemas/jobs'
 import { isManagedCherryCloudModel } from '@shared/data/presets/cherryai'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import { type Assistant } from '@shared/data/types/assistant'
 import type { CleanupPolicy, FileEntry } from '@shared/data/types/file'
 import type { ImageGenerationMode, ListedModels } from '@shared/data/types/model'
-import { ENDPOINT_TYPE, type Model, type UniqueModelId, parseUniqueModelId } from '@shared/data/types/model'
+import {
+  ENDPOINT_TYPE,
+  type Model,
+  MODEL_CAPABILITY,
+  type UniqueModelId,
+  parseUniqueModelId
+} from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
 import type { Base64String, CreateInternalEntryIpcParams, UrlString } from '@shared/types/file'
 import {
@@ -1447,8 +1455,12 @@ export class AiService extends BaseService {
    * delegates here (the registry is service state).
    */
   async runImageRequest(requestId: string, payload: AiImageRequest): Promise<AiImageResult> {
-    return this.runWithAbort(requestId, (signal) =>
-      this.generateImage({ ...payload, requestOptions: { ...payload.requestOptions, signal } })
+    return this.runWithAbort(requestId, async (signal) =>
+      this.generateImage({
+        ...payload,
+        ...(await this.zhishuImageRouting(payload.uniqueModelId)),
+        requestOptions: { ...payload.requestOptions, signal }
+      })
     )
   }
 
@@ -1475,6 +1487,38 @@ export class AiService extends BaseService {
       return sanitizeSeedreamImageParams(params)
     }
     return params
+  }
+
+  /**
+   * The Zhishu build paints on the site's image key (the one its image one-click setup issues), so image spend is
+   * counted apart and the image group decides the models, whose rows the account's own list may lack. The chat and
+   * agent image tool (`tools/painting.ts`) route through it too.
+   */
+  async zhishuImageRouting(
+    uniqueModelId: UniqueModelId | undefined
+  ): Promise<Pick<AsInProcess<AiImageRequest>, 'resolvedModel' | 'apiKeyOverride'>> {
+    if (!isZhishuManaged() || !uniqueModelId) return {}
+    const { providerId, modelId } = parseUniqueModelId(uniqueModelId)
+    if (providerId !== ZHISHU_PROVIDER_ID) return {}
+    const { apiKey } = await zhishuAccountService.getToolKey('image')
+    let model: Model
+    try {
+      model = modelService.getByKey(providerId, modelId)
+    } catch (error) {
+      if (!isDataApiNotFoundError(error)) throw error
+      model = {
+        id: uniqueModelId,
+        providerId,
+        apiModelId: modelId,
+        name: modelId,
+        capabilities: [MODEL_CAPABILITY.IMAGE_GENERATION],
+        endpointTypes: [ENDPOINT_TYPE.OPENAI_IMAGE_GENERATION, ENDPOINT_TYPE.OPENAI_IMAGE_EDIT],
+        supportsStreaming: false,
+        isEnabled: true,
+        isHidden: false
+      }
+    }
+    return { resolvedModel: { provider: providerService.getByProviderId(providerId), model }, apiKeyOverride: apiKey }
   }
 
   async generateImage(request: AsInProcess<AiImageRequest>): Promise<AiImageResult> {
@@ -1541,6 +1585,15 @@ export class AiService extends BaseService {
     const registration = WIRE_REGISTRY[wireProviderId] ?? DEFAULT_DIFFUSION_REGISTRATION
     // OpenAI-compatible models read providerOptions[actualProviderId], not the adapter id.
     const deliveryKey = sdkConfig.providerId === 'openai-compatible' ? sdkConfig.providerOptionsKey : wireProviderId
+    // Zhishu build: the site turns banana (Gemini image) requests on its OpenAI-style image endpoint into Gemini image
+    // calls and reads the aspect ratio from the body; the AI SDK's OpenAI-compatible image model drops `aspectRatio`.
+    if (isZhishuManaged() && provider.id === ZHISHU_PROVIDER_ID) {
+      if (typeof structured.aspectRatio === 'string') vendorBag.aspectRatio = structured.aspectRatio
+      // Banana always answers in base64. Saying so up front keeps the patched OpenAI-compatible image model from
+      // re-sending a refused run without `response_format` (every refusal would otherwise generate twice upstream).
+      // gpt-image models reject the field, so it is set for banana only.
+      if (/banana|^gemini-.*-image/i.test(model.apiModelId ?? model.id)) vendorBag.response_format = 'b64_json'
+    }
     const imageProviderOptions = buildVendorProviderOptions(deliveryKey, params, registration, vendorBag)
     const isNanoBanana3 = isNanoBanana3ModelId(sdkConfig.modelId)
     if (

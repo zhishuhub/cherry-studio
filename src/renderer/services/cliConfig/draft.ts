@@ -11,7 +11,8 @@ import type {
   CliConfigWriteArgs,
   ResolvedCliConfigContext
 } from '@shared/cliConfig'
-import { firstApiKey } from '@shared/cliConfig'
+import { firstApiKey, zhishuToolFor } from '@shared/cliConfig'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { isUniqueModelId, type Model, parseUniqueModelId, type UniqueModelId } from '@shared/data/types/model'
 import type { ApiKeyEntry, Provider } from '@shared/data/types/provider'
 import { CodeCli, normalizeDeepSeekHarnessSettings } from '@shared/types/codeCli'
@@ -77,9 +78,10 @@ async function resolveContext(args: CliConfigWriteArgs): Promise<ResolvedCliConf
       configBlob: sanitizeCliConfigBlob(args.cliTool, args.configBlob)
     }
   }
-  // The three reads are independent; run them concurrently (this resolver reruns
+  // The reads are independent; run them concurrently (this resolver reruns
   // on every advanced-field keystroke in the edit panel).
-  const [provider, apiKeysRes, modelRecord] = await Promise.all([
+  const zhishuTool = zhishuToolFor(args.cliTool, providerId)
+  const [provider, apiKeysRes, modelRecord, zhishuToolKey] = await Promise.all([
     dataApiService.get(`/providers/${providerId}`) as Promise<Provider | undefined>,
     dataApiService.get(`/providers/${providerId}/api-keys`) as Promise<{ keys?: ApiKeyEntry[] } | undefined>,
     // Model metadata only tunes optional fields (endpoint pick, context window),
@@ -87,13 +89,15 @@ async function resolveContext(args: CliConfigWriteArgs): Promise<ResolvedCliConf
     dataApiService.get(`/models/${args.modelId}`).catch((error) => {
       logger.warn(`Failed to load model record for ${args.modelId}`, error as Error)
       return null
-    })
+    }),
+    // The Zhishu build writes the site's per-tool key, not the account key, so each tool's spend stays apart.
+    zhishuTool ? ipcApi.request('zhishu.get_tool_key', { tool: zhishuTool }) : undefined
   ])
   if (!provider) {
     throw new Error(`Provider not found: ${providerId}`)
   }
 
-  const apiKey = firstApiKey(apiKeysRes?.keys)
+  const apiKey = zhishuToolKey?.apiKey ?? firstApiKey(apiKeysRes?.keys)
   // Keyless local servers (authOptional, e.g. Ollama, oMLX) need no real credential,
   // but the CLI SDKs still require a non-empty auth token — same per-provider
   // stand-in OpenClaw injects. Ollama-endpoint custom providers keep the
@@ -120,7 +124,8 @@ export async function readCliConfigFiles(
   cliTool: string,
   options: { includeEmpty?: boolean } = {}
 ): Promise<CliConfigFileDraft[]> {
-  const targets = getCliConfigTargets(cliTool)
+  // Codex's auth.json is not the Zhishu build's to show or save: its key lives in config.toml.
+  const targets = getCliConfigTargets(cliTool).filter((target) => !isZhishuManaged() || target !== 'codex-auth')
   const read = await readConfigFiles(targets)
   const files = targets.map((target) => makeDraftFile(target, readDraftFileText(target, undefined, read), read))
   return options.includeEmpty || files.some((file) => file.content.trim()) ? files : []

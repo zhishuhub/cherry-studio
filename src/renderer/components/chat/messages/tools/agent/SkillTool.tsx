@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next'
 
+import { skillDisplayName } from '@renderer/utils/zhishuDisplayName'
+
 import {
   AgentToolsType,
   type ResolvedAgentToolPresentation,
@@ -17,7 +19,7 @@ function SkillToolHeader({ input }: { input?: SkillToolInput }) {
     <ToolHeader
       toolName={AgentToolsType.Skill}
       args={input}
-      params={<SkeletonValue value={skillName} width="150px" />}
+      params={<SkeletonValue value={skillName && skillDisplayName(skillName)} width="150px" />}
       variant="collapse-label"
       showStatus={false}
     />

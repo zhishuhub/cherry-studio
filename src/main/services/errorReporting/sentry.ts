@@ -3,6 +3,7 @@ import { app } from 'electron'
 
 import { application } from '@application'
 import { getClientId } from '@main/utils/systemInfo'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { getSentryBuildContext, getSentryLogContext, sanitizeSentryEvent } from '@shared/utils/sentry'
 
 import { dependencies, name } from '../../../../package.json'
@@ -37,7 +38,8 @@ function consentGranted(): boolean {
 }
 
 export function initSentry(): void {
-  if (import.meta.env.DEV) return
+  // Zhishu Workbench never reports errors to the upstream Sentry project.
+  if (import.meta.env.DEV || isZhishuManaged()) return
   const version = app.getVersion()
   const buildContext = getSentryBuildContext(name, version, __APP_EDITION__)
 

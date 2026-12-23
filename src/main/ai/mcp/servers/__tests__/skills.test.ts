@@ -5,12 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { installMock, toggleMock } = vi.hoisted(() => ({ installMock: vi.fn(), toggleMock: vi.fn() }))
 const fetchMock = vi.hoisted(() => vi.fn())
+const listGithubSkillsMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@application', () => ({
   application: {
+    getPath: vi.fn(() => '/skills'),
     get: vi.fn((name: string) => {
       if (name === 'PluginManagerService') {
-        return { installRemoteSkill: installMock }
+        return { installRemoteSkill: installMock, listGithubSkills: listGithubSkillsMock }
       }
       throw new Error(`Unexpected application.get(${name})`)
     })
@@ -19,6 +21,7 @@ vi.mock('@application', () => ({
 vi.mock('@main/ai/skills/SkillService', () => ({
   skillService: { toggle: toggleMock }
 }))
+vi.mock('@main/services/zhishu/zhishuSkillCatalog', () => ({ searchZhishuSkills: vi.fn() }))
 vi.mock('electron', () => ({ net: { fetch: fetchMock } }))
 
 const { McpServer } = await import('@modelcontextprotocol/server')
@@ -68,6 +71,7 @@ describe('skills MCP server', () => {
   })
 
   afterEach(async () => {
+    vi.unstubAllGlobals()
     await Promise.all(clients.splice(0).map((client) => client.close()))
   })
 
@@ -234,6 +238,55 @@ describe('skills MCP server', () => {
       expect(installMock).toHaveBeenCalledWith({ installSource: `github:${canonicalUrl}` })
       expect(install.isError).toBeFalsy()
       expect(install.content[0].text).toContain('and enabled for this agent')
+    })
+
+    it('lists every skill under a GitHub folder link and installs the one picked in the Zhishu build', async () => {
+      vi.stubGlobal('__ZHISHU_MANAGED__', true)
+      const server = createServer()
+      listGithubSkillsMock.mockResolvedValue({
+        name: 'owner/kit',
+        skipped: 0,
+        items: [
+          { sourceUrl: 'https://github.com/owner/kit/blob/main/skills/a/SKILL.md' },
+          { sourceUrl: 'https://github.com/owner/kit/blob/main/skills/b/SKILL.md' }
+        ]
+      })
+      installMock.mockResolvedValue({ id: 'skill-1', name: 'b', folderName: 'b' })
+      toggleMock.mockReturnValue({ id: 'skill-1', isGlobalEnabled: true, isEnabled: true })
+
+      const search = await callTool(server, 'search_skills', { query: 'https://github.com/owner/kit/tree/main/skills' })
+
+      expect(listGithubSkillsMock).toHaveBeenCalledWith('https://github.com/owner/kit/tree/main/skills')
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(search.content[0].text).toContain('github:https://github.com/owner/kit/blob/main/skills/a/SKILL.md')
+      const installSource = 'github:https://github.com/owner/kit/blob/main/skills/b/SKILL.md'
+      const install = await callTool(server, 'install_skill', { install_source: installSource })
+      expect(installMock).toHaveBeenCalledWith({ installSource })
+      expect(install.isError).toBeFalsy()
+    })
+
+    it('falls back to the skill at a folder link when the folder cannot be listed (no git)', async () => {
+      vi.stubGlobal('__ZHISHU_MANAGED__', true)
+      listGithubSkillsMock.mockRejectedValue(new Error('spawn git ENOENT'))
+
+      const search = await callTool(createServer(), 'search_skills', {
+        query: 'https://github.com/owner/short-drama-factory/tree/master'
+      })
+
+      expect(search.content[0].text).toContain(
+        'github:https://github.com/owner/short-drama-factory/blob/master/SKILL.md'
+      )
+    })
+
+    it('asks for a SKILL.md link when a repository link cannot be listed', async () => {
+      vi.stubGlobal('__ZHISHU_MANAGED__', true)
+      listGithubSkillsMock.mockRejectedValue(new Error('spawn git ENOENT'))
+
+      const search = await callTool(createServer(), 'search_skills', { query: 'https://github.com/owner/repo' })
+
+      expect(search.content[0].text).toContain('spawn git ENOENT')
+      expect(search.content[0].text).toContain('SKILL.md')
+      expect(installMock).not.toHaveBeenCalled()
     })
 
     it.each([{}, { query: '' }])('rejects a missing or empty query without searching: %j', async (args) => {

@@ -48,6 +48,7 @@ import {
   isValidAgentWorkbenchSessionKeySegment
 } from '@shared/data/cache/agentWorkbenchTabGroups'
 import type { AgentWorkbenchConfig, AgentWorkbenchHintsConfig } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { WorkspaceUsageRecord } from '@shared/types/workspaceUsage'
 import type { WebviewSecurityProfile } from '@shared/utils/webviewSecurity'
 
@@ -742,7 +743,8 @@ export function AgentWorkbenchProvider({
     if (effectiveBrowserEnabled && browserControlEnabled && panelActions.canOpen('browser')) {
       items.push({ id: 'browser', kind: 'builtin', defaultOrder: 20, canMaximize: true })
     }
-    if (panelActions.canOpen('terminal')) {
+    // Zhishu: beginners are not offered a shell; the output of commands the agent runs still opens from the chat.
+    if (!isZhishuManaged() && panelActions.canOpen('terminal')) {
       items.push({ id: 'terminal', kind: 'builtin', defaultOrder: 30, canMaximize: true })
     }
     if (panelActions.canOpen('trace')) {

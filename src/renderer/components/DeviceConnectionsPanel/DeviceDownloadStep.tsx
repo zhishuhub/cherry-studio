@@ -10,6 +10,7 @@ import { useAppEdition } from '@renderer/hooks/useAppEdition'
 import { ipcApi } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
 import { cn } from '@renderer/utils/style'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 const IOS_APP_STORE_URL = 'https://apps.apple.com/app/id6809783714'
 const GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=com.cherryai.cherrystudio_app'
@@ -109,7 +110,7 @@ export function DeviceDownloadStep({ onContinue }: DeviceDownloadStepProps) {
                 : t('deviceConnections.download.downloadApk')}
             </Button>
 
-            {platform === 'android' && edition === 'global' && (
+            {platform === 'android' && edition === 'global' && !isZhishuManaged() && (
               <Tooltip content={t('deviceConnections.download.googlePlay')} asChild>
                 <Button
                   type="button"

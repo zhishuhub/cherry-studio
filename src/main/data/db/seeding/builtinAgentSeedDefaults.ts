@@ -2,6 +2,7 @@ import { app } from 'electron'
 
 import { parseBuiltinAgentDefaults } from '@data/services/builtinAgentDefaults'
 import { BUILTIN_AGENT_ROLE } from '@shared/ai/builtinAgent'
+import { isZhishuManaged, ZHISHU_ASSISTANT_AVATAR, ZHISHU_ASSISTANT_NAME } from '@shared/data/presets/zhishu'
 
 import assistantDefinition from '../../../../../resources/builtin-agents/cherry-assistant/agent.json'
 import supportDefinition from '../../../../../resources/builtin-agents/cherry-support/agent.json'
@@ -32,5 +33,13 @@ export function loadBuiltinAgentSeedDefaults(role: keyof typeof seedDefinitions,
     configuration: unknown
     disabled_tools?: string[]
   } = seedDefinitions[role]
+  if (isZhishuManaged() && role === BUILTIN_AGENT_ROLE.ASSISTANT) {
+    return parseBuiltinAgentDefaults(role, {
+      name: ZHISHU_ASSISTANT_NAME[locale],
+      type,
+      configuration: { ...(configuration as object), avatar: ZHISHU_ASSISTANT_AVATAR },
+      disabledTools
+    })
+  }
   return parseBuiltinAgentDefaults(role, { name: name[locale], type, configuration, disabledTools })
 }

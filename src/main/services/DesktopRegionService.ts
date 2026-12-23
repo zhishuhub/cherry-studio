@@ -1,6 +1,7 @@
 import { app } from 'electron'
 
 import { application } from '@application'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { AppEdition } from '@shared/types/appEdition'
 
 import { type CherryAccountCredentials, cherryAccountCredentialStore } from './cherryCloud/CherryAccountCredentialStore'
@@ -57,6 +58,8 @@ export class DesktopRegionService {
   }
 
   getEdition(): AppEdition {
+    // The mainland edition means Cherry's own account and plans, which the Zhishu build does not have.
+    if (isZhishuManaged()) return 'global'
     this.ensureInitialized()
     return this.edition
   }

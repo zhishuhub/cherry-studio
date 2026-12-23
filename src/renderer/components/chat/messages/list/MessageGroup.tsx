@@ -518,6 +518,7 @@ const MessageGroup = ({
             messages={messages}
             selectMessageId={selectedMessageId}
             setSelectedMessage={setSelectedMessage}
+            isLatestGroup={isLatestAssistantGroup}
           />
         )}
       </GroupContainer>

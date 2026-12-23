@@ -14,6 +14,7 @@ import { parseSkillMetadata } from '@main/utils/markdownParser'
 import { SkillImportError, SkillRemoteUpdateError } from '@main/utils/skillErrors'
 import { normalizeFolderKey, resolvePluginSkillFolderName } from '@main/utils/skillNaming'
 import type { InstalledSkill } from '@shared/data/api/schemas/skills'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { skillErrorCodes } from '@shared/ipc/errors/skill'
 import type {
   SkillImportSystemOptions,
@@ -103,6 +104,8 @@ export async function installFetchedSkill(
   try {
     const meta = await parseSkillMetadata(fetched.skillDir, path.basename(fetched.skillDir), 'skills')
     const pluginId = deriveDeterministicPluginId('skill', fetched.sourceUrl, meta.name)
+    // Zhishu: a skill from the site's skill square works in every agent at once; a reinstall keeps each agent's choice.
+    const enableForAllAgents = isZhishuManaged() && agentGlobalSkillService.listBySourcePluginId(pluginId).length === 0
     const packageRoot = await stageSingleSkillTree(fetched.skillDir, stagingRoot)
     const { projectedSkills } = await manager.installStagedDirectoryDirect({
       fetched: {
@@ -122,6 +125,7 @@ export async function installFetchedSkill(
     if (!installed) {
       throw new Error(`Plugin "${pluginId}" did not project a skill for ${fetched.sourceUrl}`)
     }
+    if (enableForAllAgents) skillService.enableForAllAgents(installed.id)
     fetched.onInstalled?.()
     return installed
   } finally {
@@ -608,8 +612,18 @@ function createRemoteRevision(input: {
   return createHash('sha256').update(JSON.stringify(input)).digest('hex')
 }
 
+/** The Zhishu build has no plugin page, so a skill installed on its own keeps the update check on its page. */
+function isZhishuStandaloneSkill(skill: InstalledSkill): boolean {
+  return (
+    isZhishuManaged() &&
+    Boolean(skill.sourceUrl) &&
+    skill.sourcePluginId === deriveDeterministicPluginId('skill', skill.sourceUrl!, skill.name)
+  )
+}
+
 function hasSupportedRemoteUpdateProvenance(skill: InstalledSkill): boolean {
-  if (!hasSkillRemoteUpdateProvenance(skill)) return false
+  const source = isZhishuStandaloneSkill(skill) ? 'marketplace' : skill.source
+  if (!hasSkillRemoteUpdateProvenance({ ...skill, source })) return false
   return parseSkillSourceUrl(skill.sourceUrl!)?.sourceRegistry !== 'clawhub.ai'
 }
 
@@ -625,7 +639,8 @@ async function fetchRemoteSkillBySourceUrl(sourceUrl: string) {
 export async function checkLegacySkillRemoteUpdate(skillId: string): Promise<SkillRemoteUpdateCheck> {
   const skill = agentGlobalSkillService.getById(skillId)
   if (!skill) throw new Error(`Skill not found: ${skillId}`)
-  if (skill.source !== 'marketplace' || skill.sourcePluginId) {
+  const standalone = isZhishuStandaloneSkill(skill)
+  if (!standalone && (skill.source !== 'marketplace' || skill.sourcePluginId)) {
     return { state: 'unsupported', reason: 'not_remote' }
   }
   if (!hasSupportedRemoteUpdateProvenance(skill)) {
@@ -634,6 +649,7 @@ export async function checkLegacySkillRemoteUpdate(skillId: string): Promise<Ski
 
   const fetched = await fetchRemoteSkillBySourceUrl(skill.sourceUrl!)
   try {
+    if (standalone) await sanitizeStagedPackageTree(fetched.skillDir)
     const [currentHash, remoteHash, metadata] = await Promise.all([
       skillService.computeDirectoryContentHash(skillService.getInstalledSkillDirectory(skill)),
       skillService.computeDirectoryContentHash(fetched.skillDir),
@@ -660,19 +676,47 @@ export async function checkLegacySkillRemoteUpdate(skillId: string): Promise<Ski
   }
 }
 
-export async function applyLegacySkillRemoteUpdate(options: {
-  skillId: string
-  revision: string
-  overwriteLocalChanges: boolean
-}): Promise<InstalledSkill> {
+export async function applyLegacySkillRemoteUpdate(
+  options: {
+    skillId: string
+    revision: string
+    overwriteLocalChanges: boolean
+  },
+  manager?: PluginManagerService
+): Promise<InstalledSkill> {
   const skill = agentGlobalSkillService.getById(options.skillId)
   if (!skill) throw new Error(`Skill not found: ${options.skillId}`)
-  if (!hasSupportedRemoteUpdateProvenance(skill) || skill.sourcePluginId) {
+  const standaloneManager = isZhishuStandaloneSkill(skill) ? manager : undefined
+  if (!hasSupportedRemoteUpdateProvenance(skill) || (skill.sourcePluginId && !standaloneManager)) {
     throw new SkillRemoteUpdateError(skillErrorCodes.REMOTE_UNSUPPORTED, 'Skill has no supported remote source')
   }
 
   const fetched = await fetchRemoteSkillBySourceUrl(skill.sourceUrl!)
   try {
+    if (standaloneManager) {
+      await sanitizeStagedPackageTree(fetched.skillDir)
+      const [currentHash, remoteHash] = await Promise.all([
+        skillService.computeDirectoryContentHash(skillService.getInstalledSkillDirectory(skill)),
+        skillService.computeDirectoryContentHash(fetched.skillDir)
+      ])
+      const revision = createRemoteRevision({
+        skillId: skill.id,
+        sourceUrl: skill.sourceUrl!,
+        baselineHash: skill.contentHash,
+        currentHash,
+        remoteHash
+      })
+      if (revision !== options.revision) {
+        throw new SkillRemoteUpdateError(skillErrorCodes.REMOTE_STALE, 'Skill update check is stale')
+      }
+      if (currentHash !== skill.contentHash && !options.overwriteLocalChanges) {
+        throw new SkillRemoteUpdateError(
+          skillErrorCodes.REMOTE_LOCAL_CHANGES,
+          'Skill has local changes that require explicit overwrite'
+        )
+      }
+      return await installFetchedSkill(standaloneManager, { ...fetched, sourceUrl: skill.sourceUrl! })
+    }
     const [remoteHash, metadata] = await Promise.all([
       skillService.computeDirectoryContentHash(fetched.skillDir),
       parseSkillMetadata(fetched.skillDir, skill.folderName, 'skills')

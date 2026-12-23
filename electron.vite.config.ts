@@ -56,6 +56,8 @@ export function resolveSentryBuildSettings(env: NodeJS.ProcessEnv) {
 }
 
 const rendererEdition = 'global'
+// Zhishu Workbench builds are always managed; ZHISHU_MANAGED_AI=0 builds the upstream behavior for comparison.
+const zhishuManaged = JSON.stringify(process.env.ZHISHU_MANAGED_AI !== '0')
 const { sourceMapUploadEnabled } = resolveSentryBuildSettings(process.env)
 const sentrySourceMap = sourceMapUploadEnabled ? ('hidden' as const) : isDev
 const STANDARD_OUTPUT_DIRS = new Set(['main', 'preload', 'renderer', 'utility-process'])
@@ -333,6 +335,7 @@ const allConfigs: UserConfig = {
   main: {
     define: {
       __APP_EDITION__: JSON.stringify(rendererEdition),
+      __ZHISHU_MANAGED__: zhishuManaged,
       __CLAUDE_CODE_BINARY_MANIFEST__: JSON.stringify(claudeCodeBinaryManifest(__dirname))
     },
     plugins: [
@@ -435,6 +438,7 @@ const allConfigs: UserConfig = {
   renderer: {
     define: {
       __APP_EDITION__: JSON.stringify(rendererEdition),
+      __ZHISHU_MANAGED__: zhishuManaged,
       __CHERRY_EXTERNAL_UI_ICONS__: JSON.stringify(process.env.CHERRY_EXTERNAL_UI_ICONS === 'true')
     },
     plugins: [

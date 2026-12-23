@@ -19,6 +19,7 @@ import type { FileAttachment, ImageAttachment } from '@main/utils/downloadAsBase
 import { buildAgentSessionTopicId } from '@shared/ai/agentSessionTopic'
 import type { AgentChannelEntity } from '@shared/data/api/schemas/agentChannels'
 import type { AgentSessionEntity } from '@shared/data/api/schemas/agentSessions'
+import { APP_DISPLAY_NAME } from '@shared/data/presets/zhishu'
 import type { CherryMessagePart, FileUIPart } from '@shared/data/types/message'
 import { withCherryMeta } from '@shared/data/types/uiParts'
 
@@ -579,7 +580,7 @@ export class ChannelMessageHandler {
         case 'help': {
           onAdmitted()
           const agent = agentService.getAgent(agentId)
-          const name = agent?.name ?? 'Cherry Studio'
+          const name = agent?.name ?? APP_DISPLAY_NAME
           const description = agent?.description ?? ''
           const commands = await this.helpCommandsForChat(agentId, adapter.channelId, conversationIdOf(command))
           const helpText = [

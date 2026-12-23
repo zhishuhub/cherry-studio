@@ -55,3 +55,4 @@ export type {
   ResolvedCliConfigContext
 } from './types'
 export { asRecord, firstApiKey, normalizeUrl, safeCreateUniqueModelId, stringValue } from './values'
+export { isZhishuCliTool, zhishuToolFor } from './zhishuTool'

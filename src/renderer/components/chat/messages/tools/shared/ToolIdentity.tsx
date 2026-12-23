@@ -1,5 +1,7 @@
 import { Wrench } from 'lucide-react'
 
+import { mcpServerDisplayName } from '@renderer/utils/zhishuDisplayName'
+
 import type { ToolCallIdentity } from '../model/toolCallView'
 import { TOOL_HEADER_UI } from '../ToolHeader'
 import { McpMark } from './ProviderMark'
@@ -14,8 +16,8 @@ export function ToolIdentity({ identity, label }: { identity: ToolCallIdentity; 
         {icon}
       </span>
       {mcp ? (
-        <span className="min-w-0 truncate" title={mcp.serverName + ' : ' + mcp.toolName}>
-          {mcp.serverName || mcp.serverId} : {label ?? mcp.toolName}
+        <span className="min-w-0 truncate" title={mcpServerDisplayName(mcp.serverName) + ' : ' + mcp.toolName}>
+          {mcpServerDisplayName(mcp.serverName || mcp.serverId)} : {label ?? mcp.toolName}
         </span>
       ) : (
         <span className="truncate">{label ?? displayName}</span>

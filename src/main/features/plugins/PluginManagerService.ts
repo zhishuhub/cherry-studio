@@ -13,12 +13,14 @@ import { pluginComponentService } from '@data/services/PluginComponentService'
 import { type InstalledPlugin, pluginInstallationService } from '@data/services/PluginInstallationService'
 import { pluginStorageService } from '@data/services/PluginStorageService'
 import { loggerService } from '@logger'
+import { ZHISHU_DROPPED_SKILLS } from '@main/ai/agents/builtin/builtinAgentDefinition'
 import { skillService, type PreparedPluginSkillsSync } from '@main/ai/skills/SkillService'
 import { BaseService, DependsOn, Injectable, LifecycleState, Phase, ServicePhase } from '@main/core/lifecycle'
 import {
   codeMatePlugin,
   builtinAgentPlugins,
   initializeBuiltinPlugins,
+  knowledgePlugin,
   restoreBuiltinPlugin,
   builtinPreference,
   isBuiltinEnabled
@@ -29,6 +31,7 @@ import { getBuiltinServerPlugins, parseServerPluginManifest } from '@main/servic
 import { copyDirectoryRecursive } from '@main/utils/fileOperations'
 import { normalizeFolderKey, resolvePluginSkillFolderName } from '@main/utils/skillNaming'
 import type { InstalledSkill } from '@shared/data/api/schemas/skills'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { ComponentChange, McpComponentAccess } from '@shared/data/types/mcpServer'
 import { IpcError, IpcErrorCode } from '@shared/ipc/errors/IpcError'
 import { pluginErrorCodes } from '@shared/ipc/errors/plugin'
@@ -66,6 +69,7 @@ import {
   installSkillFromZip,
   installSubscriptionSkill
 } from './skills/PluginSkillDistribution'
+import { readGithubSkillCatalog } from './skills/skillRemoteSource'
 import { SkillRepositoryCheckout } from './skills/SkillRepositoryCheckout'
 
 const logger = loggerService.withContext('PluginManagerService')
@@ -252,8 +256,15 @@ function isReservedBuiltinPluginId(pluginId: string): boolean {
   return pluginId.startsWith('builtin.') || getBuiltinServerPlugins().some((mod) => mod.id === pluginId)
 }
 
+/** The Zhishu build has no knowledge base page and no GitHub sign-in, so these stay off and out of the catalog. */
+function isZhishuHiddenBuiltin(pluginId: string): boolean {
+  return isZhishuManaged() && (pluginId === knowledgePlugin.id || pluginId === 'builtin.github')
+}
+
 function availableBuiltins() {
-  return getBuiltinServerPlugins().filter((mod) => !builtinPluginState.isShadowed(mod.id))
+  return getBuiltinServerPlugins().filter(
+    (mod) => !builtinPluginState.isShadowed(mod.id) && !isZhishuHiddenBuiltin(mod.id)
+  )
 }
 
 function findBuiltin(pluginId: string) {
@@ -297,7 +308,9 @@ function builtinCatalogItem(mod: ServerPluginModule): PluginCatalogItem {
     },
     skills:
       plugin && 'roleSkills' in plugin
-        ? [...skills, ...plugin.roleSkills.map((name) => ({ id: name, name, relativeDir: name }))]
+        ? [...skills, ...plugin.roleSkills.map((name) => ({ id: name, name, relativeDir: name }))].filter(
+            ({ id }) => !isZhishuManaged() || !ZHISHU_DROPPED_SKILLS.has(id)
+          )
         : skills,
     mcpServers:
       plugin?.mcpServers.map((mcp) => ({
@@ -403,6 +416,9 @@ export class PluginManagerService extends BaseService {
   protected async onReady(): Promise<void> {
     await this.recoverPendingUninstalls()
     initializeBuiltinPlugins(getBuiltinServerPlugins().map((mod) => mod.id))
+    if (isZhishuManaged() && isBuiltinEnabled(knowledgePlugin.id)) {
+      builtinPluginState.update(knowledgePlugin.id, { kind: 'plugin', enabled: false })
+    }
     this.registerDisposable(
       agentGlobalSkillService.onGlobalEnabledChanged(({ pluginId }) => {
         if (this.state === LifecycleState.Stopping || this.isStopped || this.isDestroyed) return
@@ -655,6 +671,11 @@ export class PluginManagerService extends BaseService {
     })
   }
 
+  /** Every skill behind a GitHub folder or repository link; the Zhishu build's agent skill search lists them. */
+  listGithubSkills(url: string) {
+    return readGithubSkillCatalog(url, { followMarketplace: false })
+  }
+
   async installRemoteSkill(options: SkillInstallOptions): Promise<InstalledSkill> {
     return installRemoteSkill(this, options)
   }
@@ -702,7 +723,7 @@ export class PluginManagerService extends BaseService {
     revision: string
     overwriteLocalChanges: boolean
   }): Promise<InstalledSkill> {
-    return applyLegacySkillRemoteUpdate(options)
+    return applyLegacySkillRemoteUpdate(options, this)
   }
 
   /**
