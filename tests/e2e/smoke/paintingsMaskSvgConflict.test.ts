@@ -132,7 +132,7 @@ test('blocks Send for a mask with Layered SVG and restores it with Auto', async 
   const settings = view.getByRole('button', { name: new RegExp(`^${labels.settings}:`) })
   const outputFormat = page.getByRole('combobox', { name: labels.outputFormat })
 
-  async function selectFormat(catalog: typeof en, option: string) {
+  async function selectFormat(catalog: typeof de, option: string) {
     const trigger = view.getByRole('button', { name: new RegExp(`^${catalog['common.settings']}:`) })
     const format = page.getByRole('combobox', { name: catalog['paintings.ppio.output_format'] })
     await trigger.click()
@@ -142,7 +142,7 @@ test('blocks Send for a mask with Layered SVG and restores it with Auto', async 
     await trigger.click()
   }
 
-  async function probeToast(catalog: typeof en, recovery: string, screenshot: string) {
+  async function probeToast(catalog: typeof de, recovery: string, screenshot: string) {
     const message = catalog['paintings.mask.svg_conflict']
     const alert = page.getByRole('alert').filter({ hasText: message })
     const title = alert.getByTitle(message, { exact: true })
