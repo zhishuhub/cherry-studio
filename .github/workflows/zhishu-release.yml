@@ -145,19 +145,21 @@ jobs:
           src/main/features/apiGateway/__tests__/proxyStream.stream.test.ts
           src/main/ai/runtime/piDurable/piBehaviorHost.test.ts
           src/renderer/utils/__tests__/errorClassifier.test.ts
+          src/renderer/utils/__tests__/errorClassifier.zhishu.test.ts
           src/shared/utils/__tests__/zhishuSkillCard.test.ts
           src/main/ai/mcp/servers/__tests__/skills.test.ts
           src/main/features/plugins/skills/__tests__/PluginSkillRemoteUpdate.test.ts
           src/renderer/windows/main/zhishu/__tests__/ZhishuUpdateCard.test.tsx
           src/renderer/components/layout/__tests__/ShellTabBarActions.test.tsx
           src/main/data/db/seeding/seeders/__tests__/zhishuExportMenuSeeder.test.ts
-          src/main/data/db/seeding/seeders/__tests__/zhishuGatewayPortSeeder.test.ts
           src/renderer/services/__tests__/website.test.ts
           src/renderer/services/__tests__/toast.test.ts
           src/renderer/pages/settings/settingsSearch/__tests__/settingsMenuEdition.test.ts
           src/renderer/components/chat/actions/__tests__/topicContextMenuActions.test.tsx
           src/renderer/components/chat/actions/__tests__/sessionItemActions.test.tsx
-          src/renderer/components/DeviceConnectionsPanel/__tests__/RemoteSettings.zhishu.test.tsx
+          src/main/services/zhishu/__tests__/ZhishuRelayService.test.ts
+          src/main/services/zhishu/__tests__/ZhishuAccountService.relay.test.ts
+          src/renderer/components/DeviceConnectionsPanel/__tests__/ZhishuPhoneAccess.test.tsx
           src/renderer/components/__tests__/UserAccountPanel.test.tsx
 
       - name: Type check and build JS bundle

@@ -214,8 +214,7 @@ const sidebarIconKeyMap = {
   mini_app: 'miniApp.title',
   knowledge: 'knowledge.title',
   files: 'files.title',
-  // The Zhishu build turns Code Mate into the site's one-click setup for coding CLIs.
-  code_tools: isZhishuManaged() ? 'zhishu.cli.title' : 'code.title',
+  code_tools: 'code.title',
   notes: 'notes.title',
   api_gateway: 'code.api_gateway.title',
   phone_remote: 'deviceConnections.title',

@@ -42,8 +42,8 @@ export class ZhishuBalanceReminderService extends BaseService {
         balance.teamMember ? 'notification.zhishu.low_balance_team_message' : 'notification.zhishu.low_balance_message',
         { balance: balance.display }
       )
-      // One record per day: a second publish with the same key is ignored. The notification center offers
-      // the in-app top-up for the normal kind (see NotificationCenter), so the record carries no website link;
+      // One record per day: a second publish with the same key is ignored. The notification center puts a
+      // top-up button on the normal kind (see NotificationCenter), so the record carries no website link;
       // a team member's kind gets no top-up button.
       await application.get('NotificationService').publish({
         eventKey: `zhishu:low-balance:${day}`,

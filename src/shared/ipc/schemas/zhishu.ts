@@ -55,22 +55,8 @@ const zhishuBalanceSchema = z.object({
   teamMember: z.boolean()
 })
 
-/** One of the site's fixed top-up packages. */
-const zhishuTopUpPackageSchema = z.object({
-  id: z.string(),
-  /** What the user pays, in yuan. */
-  payAmount: z.number(),
-  /** Credit added to the balance, in US dollars. */
-  creditAmount: z.number(),
-  /** Image vouchers that come with the package (0 for none). */
-  imageCredits: z.number(),
-  /** The site's own amount-of-your-choice entry. */
-  custom: z.boolean()
-})
-
+/** What the app needs of the site's top-up info. */
 const zhishuTopUpInfoSchema = z.object({
-  wechat: z.object({ enabled: z.boolean(), packages: z.array(zhishuTopUpPackageSchema) }),
-  alipay: z.object({ enabled: z.boolean(), packages: z.array(zhishuTopUpPackageSchema) }),
   /** Image models whose pictures are paid with vouchers first. */
   imageCreditModels: z.array(z.string())
 })
@@ -207,7 +193,6 @@ export type ZhishuImageKey = z.infer<typeof zhishuImageKeySchema>
 export type ZhishuSpend = z.infer<typeof zhishuSpendSchema>
 export type ZhishuTool = z.infer<typeof zhishuToolKeyInputSchema>['tool']
 export type ZhishuToolKey = z.infer<typeof zhishuToolKeySchema>
-export type ZhishuTopUpPackage = z.infer<typeof zhishuTopUpPackageSchema>
 export type ZhishuTopUpInfo = z.infer<typeof zhishuTopUpInfoSchema>
 
 export const zhishuRequestSchemas = {
@@ -229,8 +214,10 @@ export const zhishuRequestSchemas = {
   'zhishu.check_update': defineRoute({ input: z.void(), output: zhishuUpdateInfoSchema }),
   'zhishu.get_balance': defineRoute({ input: z.void(), output: zhishuBalanceSchema }),
   'zhishu.get_spend': defineRoute({ input: z.void(), output: zhishuSpendSchema }),
-  /** The site's top-up packages and which payment methods are on; throws with the site's message when refused. */
+  /** Which image models the vouchers pay for; throws with the site's message when refused. */
   'zhishu.get_topup_info': defineRoute({ input: z.void(), output: zhishuTopUpInfoSchema }),
+  /** Whether the site offers a relay for phones, asked before the user installs the phone app. */
+  'zhishu.phone_available': defineRoute({ input: z.void(), output: z.boolean() }),
   'zhishu.get_setup_gift': defineRoute({ input: z.void(), output: zhishuSetupGiftSchema }),
   /** Claims the gift; throws with the site's message when it can't be claimed. */
   'zhishu.claim_setup_gift': defineRoute({ input: z.void(), output: zhishuSetupGiftSchema }),

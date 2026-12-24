@@ -195,19 +195,17 @@ const NotificationSettings: FC = () => {
           />
         </SettingRow>
         <SettingDivider className={settingsFlatDividerClassName} />
-        {!zhishuManaged && (
-          <>
-            <SettingRow id="setting-notifications-knowledge-embed-notification" className="scroll-mt-6">
-              <SettingRowTitle>{t('settings.notification.knowledge_embed')}</SettingRowTitle>
-              <Switch
-                aria-label={t('settings.notification.knowledge_embed')}
-                checked={notificationSettings.knowledge}
-                onCheckedChange={(v) => handleNotificationChange('knowledge', v)}
-              />
-            </SettingRow>
-            <SettingDivider className={settingsFlatDividerClassName} />
-          </>
-        )}
+        <SettingRow
+          id="setting-notifications-knowledge-embed-notification"
+          className={cn('scroll-mt-6', zhishuManaged && 'hidden')}>
+          <SettingRowTitle>{t('settings.notification.knowledge_embed')}</SettingRowTitle>
+          <Switch
+            aria-label={t('settings.notification.knowledge_embed')}
+            checked={notificationSettings.knowledge}
+            onCheckedChange={(v) => handleNotificationChange('knowledge', v)}
+          />
+        </SettingRow>
+        <SettingDivider className={cn(settingsFlatDividerClassName, zhishuManaged && 'hidden')} />
         <SettingRow id="setting-notifications-usage-popups" className="scroll-mt-6">
           <SettingRowTitle>{t('settings.notification.usage_popups')}</SettingRowTitle>
           <Switch
@@ -226,19 +224,17 @@ const NotificationSettings: FC = () => {
           />
         </SettingRow>
         <SettingDivider className={settingsFlatDividerClassName} />
-        {!zhishuManaged && (
-          <>
-            <SettingRow id="setting-notifications-mini-app-notification" className="scroll-mt-6">
-              <SettingRowTitle>{t('settings.notification.mini_app')}</SettingRowTitle>
-              <Switch
-                aria-label={t('settings.notification.mini_app')}
-                checked={notificationSettings['mini-app']}
-                onCheckedChange={(v) => handleNotificationChange('mini-app', v)}
-              />
-            </SettingRow>
-            <SettingDivider className={settingsFlatDividerClassName} />
-          </>
-        )}
+        <SettingRow
+          id="setting-notifications-mini-app-notification"
+          className={cn('scroll-mt-6', zhishuManaged && 'hidden')}>
+          <SettingRowTitle>{t('settings.notification.mini_app')}</SettingRowTitle>
+          <Switch
+            aria-label={t('settings.notification.mini_app')}
+            checked={notificationSettings['mini-app']}
+            onCheckedChange={(v) => handleNotificationChange('mini-app', v)}
+          />
+        </SettingRow>
+        <SettingDivider className={cn(settingsFlatDividerClassName, zhishuManaged && 'hidden')} />
       </SettingGroup>
     </SettingsContentColumn>
   )

@@ -1,4 +1,5 @@
 import { isContextOverflowMessage } from '@cherrystudio/ai-core/contextOverflow'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 // Single source of error-text recognition. Main classifies subprocess stderr, the renderer
 // classifies provider responses; both must agree on precedence (region before 403, quota
@@ -110,7 +111,9 @@ function isQuotaExhaustionMessage(message: string): boolean {
     message.includes('fewer max_tokens') ||
     message.includes('fewer max tokens') ||
     message.includes('can only afford') ||
-    message.includes('余额不足')
+    message.includes('余额不足') ||
+    // The Zhishu site's own words; its Claude and Gemini replies carry no error code.
+    (isZhishuManaged() && message.includes('剩余额度'))
   )
 }
 

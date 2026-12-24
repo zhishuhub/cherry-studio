@@ -22,7 +22,6 @@ import { useSharedCacheValue } from '@data/hooks/useCache'
 import { SettingTitleExternalLink } from '@renderer/components/SettingsPrimitives'
 import { useCherryAccountSession } from '@renderer/hooks/useCherryAccountSession'
 import { startCherryCloudSubscription } from '@renderer/services/cherryCloudSubscription'
-import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import type { PairingPath, useRelayPreferences } from './useRelayPreferences'
 
@@ -192,9 +191,6 @@ export function RemoteRelaySettings({
       )}
     </div>
   )
-
-  // No relay in the Zhishu build: go straight to the local network.
-  if (isZhishuManaged()) return directSettings
 
   return (
     <div className="flex flex-col gap-4">

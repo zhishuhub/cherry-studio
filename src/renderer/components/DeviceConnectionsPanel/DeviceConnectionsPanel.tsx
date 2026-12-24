@@ -66,6 +66,7 @@ import { RemoteConnectionSettings } from './RemoteConnectionSettings'
 import { RemoteEndpointSettings } from './RemoteEndpointSettings'
 import { RemoteRelaySettings } from './RemoteRelaySettings'
 import { type PairingPath, useRelayPreferences } from './useRelayPreferences'
+import { ZhishuPhoneAccessSwitch, ZhishuPhoneAvailable, ZhishuPhonePairing } from './ZhishuPhoneAccess'
 
 const ENDPOINT_PREFERENCE_OPTIONS = { optimistic: false }
 const LAN_HOST = '0.0.0.0'
@@ -159,7 +160,9 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
   const relayPreferences = useRelayPreferences()
   const { enabled: isRelayEnabled, origin, mode } = relayPreferences.values
   const [relayDraft, setRelayDraft] = useState<string>()
+  // In the Zhishu build the first pairing ends the guide, not the relay coming up while the code is being shown.
   const isOfficialRelayConnected = !!(
+    !isZhishuManaged() &&
     isRelayEnabled &&
     relay?.status === 'connected' &&
     readyRelay &&
@@ -174,15 +177,16 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
 
   const isLanEnabled = apiGatewayConfig.host === LAN_HOST
   const isGatewayAvailable = apiGatewayConfig.enabled && apiGatewayRunning
-  const isDirectReady = isLanEnabled && lanRunning && isGatewayAvailable
+  // The Zhishu build reaches phones through its site's relay only.
+  const isDirectReady = !isZhishuManaged() && isLanEnabled && lanRunning && isGatewayAvailable
   const isConnectionReady = isDirectReady || !!readyRelay
   const [isEditingEndpoint, setIsEditingEndpoint] = useState(false)
   const addressSelector = useRef<HTMLButtonElement>(null)
   const [customPath, setCustomPath] = useState<'lan' | 'relay'>()
-  // The Zhishu build pairs over the local network only: upstream's relay needs a Cherry account and plan.
-  const relayPath: PairingPath =
-    mode === 'official' || (mode !== 'custom' && !origin) ? 'official' : (customPath ?? (origin ? 'relay' : 'lan'))
-  const path: PairingPath = isZhishuManaged() ? 'lan' : relayPath
+  const path: PairingPath =
+    isZhishuManaged() || mode === 'official' || (mode !== 'custom' && !origin)
+      ? 'official'
+      : (customPath ?? (origin ? 'relay' : 'lan'))
   const isPathReady =
     path === 'lan'
       ? isDirectReady
@@ -212,10 +216,9 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
   const [selectedAddress, setSelectedAddress] = useState('auto')
   const hasSelectedAddress =
     selectedAddress === 'auto' || !!advertisedEndpoint || addresses.some(({ address }) => address === selectedAddress)
-  const isPersistedCustomRelay = mode === 'custom' || (mode === 'auto' && !!origin)
+  const isPersistedCustomRelay = !isZhishuManaged() && (mode === 'custom' || (mode === 'auto' && !!origin))
   const persistedRelayPath: 'official' | 'relay' = isPersistedCustomRelay ? 'relay' : 'official'
   const isRelayReady = !!(
-    !isZhishuManaged() &&
     isRelayEnabled &&
     relay?.status === 'connected' &&
     readyRelay &&
@@ -374,12 +377,6 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
     setIsUpdatingLan(true)
     try {
       if (enabled && !isGatewayAvailable && !(await startApiGateway())) return
-      if (!enabled && isZhishuManaged()) {
-        // The Zhishu build has no gateway page, so turning access off also stops the gateway.
-        const result = await ipcApi.request('api_gateway.stop')
-        if (!result.success) throw new Error(result.error)
-        return
-      }
       await ipcApi.request('api_gateway.lan.set_enabled', { enabled })
     } catch (error) {
       toast.error(t('deviceConnections.lan.error', { message: getErrorMessage(error) }))
@@ -764,12 +761,15 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
               <Tooltip content={label} asChild>
                 <Button
                   variant="ghost"
-                  size="icon-sm"
-                  className="ml-auto size-8 shrink-0 text-muted-foreground hover:text-destructive"
+                  size={isZhishuManaged() ? 'sm' : 'icon-sm'}
+                  className={cn(
+                    'ml-auto shrink-0 text-muted-foreground hover:text-destructive',
+                    !isZhishuManaged() && 'size-8'
+                  )}
                   disabled={isRevoking}
                   aria-label={label}
                   onClick={() => setRevokeTarget({ id: device.id, name: device.name, retired })}>
-                  {retired ? <Trash2 /> : <Unlink />}
+                  {isZhishuManaged() ? label : retired ? <Trash2 /> : <Unlink />}
                 </Button>
               </Tooltip>
             </SettingRow>
@@ -862,23 +862,31 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
       {isOnboardingComplete ? (
         <>
           <SettingGroup variant="plain" className={cn(settingsFlatGroupClassName, 'mt-0')}>
-            <SettingTitle role="heading" aria-level={2}>
-              {t('deviceConnections.setup.connection')}
-            </SettingTitle>
-            <SettingDivider className={settingsFlatDividerClassName} />
-            <RemoteConnectionSettings
-              preferences={relayPreferences}
-              draft={relayDraft}
-              onDraftChange={setRelayDraft}
-              isDirectReady={isDirectReady}
-              isLanEnabled={isLanEnabled}
-              isGatewayAvailable={isGatewayAvailable}
-              isLanBusy={apiGatewayLoading || isUpdatingLan}
-              onToggleLan={(enabled) => void setLanAccess(enabled)}
-              lanStatusAddress={lanStatusAddress}
-              discoveryUnavailable={discoveryStatus === 'unavailable'}
-              addressControls={addressControls}
-            />
+            {!isZhishuManaged() && (
+              <>
+                <SettingTitle role="heading" aria-level={2}>
+                  {t('deviceConnections.setup.connection')}
+                </SettingTitle>
+                <SettingDivider className={settingsFlatDividerClassName} />
+              </>
+            )}
+            {isZhishuManaged() ? (
+              <ZhishuPhoneAccessSwitch preferences={relayPreferences} isReady={isRelayReady} />
+            ) : (
+              <RemoteConnectionSettings
+                preferences={relayPreferences}
+                draft={relayDraft}
+                onDraftChange={setRelayDraft}
+                isDirectReady={isDirectReady}
+                isLanEnabled={isLanEnabled}
+                isGatewayAvailable={isGatewayAvailable}
+                isLanBusy={apiGatewayLoading || isUpdatingLan}
+                onToggleLan={(enabled) => void setLanAccess(enabled)}
+                lanStatusAddress={lanStatusAddress}
+                discoveryUnavailable={discoveryStatus === 'unavailable'}
+                addressControls={addressControls}
+              />
+            )}
             <SettingDivider className={settingsFlatDividerClassName} />
           </SettingGroup>
           <SettingGroup variant="plain" className={settingsFlatGroupClassName}>
@@ -899,8 +907,10 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
               )}
             </SettingTitle>
             <SettingDivider className={settingsFlatDividerClassName} />
-            {!identityFailure && !canBeginScan && !isShowingScan && (
-              <p className="mb-2 text-xs text-muted-foreground">{t('deviceConnections.pairing.enableChannelHint')}</p>
+            {!identityFailure && !canBeginScan && !isShowingScan && !(isZhishuManaged() && isRelayEnabled) && (
+              <p className="mb-2 text-xs text-muted-foreground">
+                {t(isZhishuManaged() ? 'zhishu.phone.turn_on_first' : 'deviceConnections.pairing.enableChannelHint')}
+              </p>
             )}
             {isShowingScan && (
               <div className="flex flex-col gap-4">
@@ -909,7 +919,8 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
                     <div className="min-w-0">
                       <div className="text-sm font-medium">{t('deviceConnections.setup.scan')}</div>
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        {t('deviceConnections.pairing.hint')} · {t(pathLabel)}
+                        {t('deviceConnections.pairing.hint')}
+                        {!isZhishuManaged() && ` · ${t(pathLabel)}`}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -974,7 +985,9 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
               className="mb-8 px-4 pt-2"
             />
             {step === 'download' ? (
-              <DeviceDownloadStep onContinue={() => setStep('connect')} />
+              <ZhishuPhoneAvailable>
+                <DeviceDownloadStep onContinue={() => setStep('connect')} />
+              </ZhishuPhoneAvailable>
             ) : (
               <div className="flex flex-col gap-4">
                 <section className="flex flex-col gap-4 px-4 [@container(max-height:160px)]:gap-1">
@@ -988,7 +1001,15 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
                   <SettingDivider
                     className={cn(settingsFlatDividerClassName, 'my-0 [@container(max-height:160px)]:hidden')}
                   />
-                  {!isShowingScan && (
+                  {!isShowingScan && isZhishuManaged() && (
+                    <ZhishuPhonePairing
+                      preferences={relayPreferences}
+                      isReady={!identityFailure && isPathReady}
+                      isBlocked={!!identityFailure}
+                      onScan={beginScan}
+                    />
+                  )}
+                  {!isShowingScan && !isZhishuManaged() && (
                     <RemoteRelaySettings
                       directSettings={directSettings}
                       preferences={relayPreferences}
@@ -1007,7 +1028,9 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
                   {isShowingScan && pairingContent}
                   {isScanning && !claims.length && (
                     <>
-                      <p className="text-center text-sm text-muted-foreground">{t(pathLabel)}</p>
+                      {!isZhishuManaged() && (
+                        <p className="text-center text-sm text-muted-foreground">{t(pathLabel)}</p>
+                      )}
                       <Button
                         variant="ghost"
                         className="self-start font-normal"
@@ -1016,7 +1039,7 @@ export const DeviceConnectionsPanel: FC<{ resetScrollOnPairing?: boolean }> = ({
                           setScanKey(undefined)
                         }}>
                         <ArrowLeft />
-                        {t('deviceConnections.setup.back')}
+                        {t(isZhishuManaged() ? 'common.back' : 'deviceConnections.setup.back')}
                       </Button>
                     </>
                   )}

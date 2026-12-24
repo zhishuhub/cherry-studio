@@ -20,6 +20,7 @@ import { formatCompactNumber } from '@renderer/utils/number'
 import { cn } from '@renderer/utils/style'
 import { createDurationFormatter } from '@renderer/utils/time'
 import type { AiUsageRecordListSortBy, AiUsageRecordSortOrder } from '@shared/data/api/schemas/aiUsageRecords'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import {
   type AiUsageRecordEntry,
   type AiUsageRecordModality,
@@ -94,6 +95,8 @@ export function UsageEntriesTable({
   onExport,
   isExporting = false
 }: UsageEntriesTableProps) {
+  // Costs are not recorded in the Zhishu build; the site's usage records show them.
+  const hideCost = isZhishuManaged()
   const { t, i18n } = useTranslation()
   const locale = i18n.resolvedLanguage
   const durationFormatter = useMemo(() => createDurationFormatter(locale), [locale])
@@ -200,7 +203,7 @@ export function UsageEntriesTable({
                   <col className="w-[17%]" />
                   <col className="w-[15%]" />
                   <col className="w-[14%]" />
-                  <col className="w-[11%]" />
+                  <col className={cn('w-[11%]', hideCost && 'hidden')} />
                   <col className="w-[8%]" />
                   <col className="w-[8%]" />
                 </colgroup>
@@ -214,7 +217,7 @@ export function UsageEntriesTable({
                     <TableHead className="text-right" aria-sort={getAriaSort('totalTokens')}>
                       {renderSortHeader('totalTokens', t('settings.usage.table.tokens'), 'right')}
                     </TableHead>
-                    <TableHead className="text-right" aria-sort={getAriaSort('cost')}>
+                    <TableHead className={cn('text-right', hideCost && 'hidden')} aria-sort={getAriaSort('cost')}>
                       {renderSortHeader('cost', t('settings.usage.table.cost'), 'right')}
                     </TableHead>
                     <TableHead className="text-right" aria-sort={getAriaSort('timeFirstTokenMs')}>
@@ -313,7 +316,8 @@ export function UsageEntriesTable({
                             </div>
                           )}
                         </TableCell>
-                        <TableCell className="py-3 text-right whitespace-nowrap tabular-nums">
+                        <TableCell
+                          className={cn('py-3 text-right whitespace-nowrap tabular-nums', hideCost && 'hidden')}>
                           {isFree ? (
                             <span className="inline-flex items-center justify-end gap-1">
                               <span className="inline-flex items-center rounded-full bg-success-subtle px-2 py-0.5 text-[11px] leading-4 font-medium text-success-subtle-foreground">

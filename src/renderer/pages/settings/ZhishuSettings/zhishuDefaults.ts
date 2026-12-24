@@ -43,10 +43,15 @@ export function defaultCapabilities(model: Model): ModelCapability[] | undefined
 /**
  * Local models the site no longer lists. None when the site lists nothing or drops more than half of the local
  * models at once: that is more likely a fault on the site, and deleting would unbind assistants and agents for good.
+ * After a change of account it is another site's or group's list, so most models may be gone.
  */
-export function findRetiredModels(local: readonly Model[], remoteIds: ReadonlySet<string>): UniqueModelId[] {
+export function findRetiredModels(
+  local: readonly Model[],
+  remoteIds: ReadonlySet<string>,
+  accountChanged = false
+): UniqueModelId[] {
   const gone = local.filter((model) => !remoteIds.has(model.id)).map((model) => model.id)
-  return remoteIds.size === 0 || gone.length * 2 > local.length ? [] : gone
+  return remoteIds.size === 0 || (!accountChanged && gone.length * 2 > local.length) ? [] : gone
 }
 
 /** The site's recommended model when it is an enabled chat model here, otherwise the first one. */

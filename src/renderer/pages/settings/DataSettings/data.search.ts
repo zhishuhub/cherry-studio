@@ -1,3 +1,5 @@
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+
 import type { SettingsSearchEntry } from '../settingsSearch/types'
 
 // Data settings switches its panels via component state, not sub-routes, so
@@ -6,7 +8,7 @@ import type { SettingsSearchEntry } from '../settingsSearch/types'
 // (v1 remigration) and modal-only actions stay out per D8.
 export const route = '/settings/data'
 
-export const entries: SettingsSearchEntry[] = [
+const allEntries: SettingsSearchEntry[] = [
   {
     anchorId: 'data-backup-restore',
     titleKey: 'settings.general.backup.title',
@@ -285,3 +287,6 @@ export const entries: SettingsSearchEntry[] = [
     groupKey: 'settings.data.siyuan.title'
   }
 ]
+
+// The Zhishu build does not show the data collection switch.
+export const entries = allEntries.filter((entry) => !isZhishuManaged() || entry.anchorId !== 'data-privacy-mode')

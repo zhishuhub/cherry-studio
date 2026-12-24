@@ -22,6 +22,7 @@ import { toast } from '@renderer/services/toast'
 import type { AppInfo } from '@renderer/types/app'
 import { formatFileSize } from '@renderer/utils/file'
 import { cn } from '@renderer/utils/style'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { CacheCleanupSizeSnapshot } from '@shared/types/cacheCleanupIpc'
 import { LOG_RETENTION_DAYS } from '@shared/types/logger'
 import type { UserDataRelocationValidationReason } from '@shared/types/userDataRelocation'
@@ -379,7 +380,11 @@ const BasicDataSettings: React.FC = () => {
         </SettingRow>
         <SettingDivider className={settingsFlatDividerClassName} />
       </SettingGroup>
-      <SettingGroup theme={theme} variant="plain" className={settingsFlatGroupClassName}>
+      {/* The Zhishu build sends none of this, so the switch would control nothing. */}
+      <SettingGroup
+        theme={theme}
+        variant="plain"
+        className={cn(settingsFlatGroupClassName, isZhishuManaged() && 'hidden')}>
         <SettingTitle role="heading" aria-level={2}>
           {t('settings.privacy.title')}
         </SettingTitle>

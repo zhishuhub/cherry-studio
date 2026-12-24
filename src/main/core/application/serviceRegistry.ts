@@ -117,6 +117,7 @@ import { UsageBudgetNotificationService } from '@main/services/UsageBudgetNotifi
 import { WebviewService } from '@main/services/webview'
 import { ZhishuBalanceReminderService } from '@main/services/zhishu/ZhishuBalanceReminderService'
 import { ZhishuErrorReportService } from '@main/services/zhishu/ZhishuErrorReportService'
+import { ZhishuRelayService } from '@main/services/zhishu/ZhishuRelayService'
 
 /**
  * Centralized service registry.
@@ -222,6 +223,7 @@ export const services = {
   OfficialAnnouncementService,
   ZhishuBalanceReminderService,
   ZhishuErrorReportService,
+  ZhishuRelayService,
   QuickAssistantService,
   McpRuntimeService,
   McpTaskService,

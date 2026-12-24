@@ -40,9 +40,17 @@ type ZhishuSignIn = { recommended: string }
 type ZhishuModelSync = {
   /** The local models after the sync, retired ones included. */
   models: Model[]
-  /** Local models the site stopped offering; deleted once defaults have moved off them. */
+  /** Local models the site does not offer now; defaults move off them at once. */
   retired: ReadonlySet<UniqueModelId>
+  /** The retired models to delete, see `modelsToDelete`. */
+  leaving: ReadonlySet<UniqueModelId>
+  account: string
 }
+
+const MISSING_SINCE_KEY = 'zhishu.models.missing_since'
+/** The site and account the local models were last synced with. */
+const SYNCED_ACCOUNT_KEY = 'zhishu.models.account'
+const MISSING_GRACE_MS = 7 * 24 * 60 * 60 * 1000
 
 /** A sign-in in this window that has not been prepared yet, with the site's recommended model. */
 let pendingSignIn: ZhishuSignIn | null = null
@@ -61,12 +69,36 @@ function syncZhishuModels(): Promise<ZhishuModelSync> {
   return syncInFlight
 }
 
+/**
+ * The retired models to delete: the ones missing for a week, or all of them once another account signed in.
+ * A model is off the list while its suppliers are down; deleting it then would clear it from assistants and agents.
+ */
+function modelsToDelete(retired: readonly UniqueModelId[], accountChanged: boolean): Set<UniqueModelId> {
+  let missingSince: Record<string, number> = {}
+  try {
+    missingSince = JSON.parse(localStorage.getItem(MISSING_SINCE_KEY) ?? '{}')
+  } catch {
+    // Unreadable: every model starts its week again.
+  }
+  const now = Date.now()
+  const next = Object.fromEntries(retired.map((id) => [id, missingSince[id] ?? now]))
+  localStorage.setItem(MISSING_SINCE_KEY, JSON.stringify(next))
+  return new Set(retired.filter((id) => accountChanged || now - next[id] >= MISSING_GRACE_MS))
+}
+
 async function runModelSync(): Promise<ZhishuModelSync> {
+  const { site, userName } = await ipcApi.request('zhishu.get_status', { verify: false })
+  const account = `${site}|${userName}`
+  const syncedAccount = localStorage.getItem(SYNCED_ACCOUNT_KEY)
+  // Signing in again to the same account is no change: a model missing right now may be back tomorrow.
+  const accountChanged = syncedAccount !== null && syncedAccount !== account
   const provider = await dataApiService.get(`/providers/${ZHISHU_PROVIDER_ID}`)
   const { models: remote } = await fetchResolvedProviderModels(ZHISHU_PROVIDER_ID)
   const existing = await dataApiService.get('/models', { query: { providerId: ZHISHU_PROVIDER_ID } })
   const existingIds = new Set<UniqueModelId>(existing.map((model) => model.id))
-  const retired = new Set(findRetiredModels(existing, new Set<string>(remote.map((model) => model.id))))
+  const missing = findRetiredModels(existing, new Set<string>(remote.map((model) => model.id)), accountChanged)
+  const retired = new Set(missing)
+  const leaving = modelsToDelete(missing, accountChanged)
   const toAdd = remote
     .filter((model) => model.name?.trim() && !existingIds.has(model.id))
     .map((model) => {
@@ -90,8 +122,13 @@ async function runModelSync(): Promise<ZhishuModelSync> {
     await dataApiService.patch('/models', { body: chunk })
   }
   if (patches.length > 0) models = await dataApiService.get('/models', { query: { providerId: ZHISHU_PROVIDER_ID } })
-  logger.info('Synced Zhishu models', { added: toAdd.length, patched: patches.length, retired: retired.size })
-  return { models, retired }
+  logger.info('Synced Zhishu models', {
+    added: toAdd.length,
+    patched: patches.length,
+    retired: retired.size,
+    leaving: leaving.size
+  })
+  return { models, retired, leaving, account }
 }
 
 /** Deletes retired models, except ones still set as a default (the painting default included). */
@@ -116,12 +153,14 @@ async function removeRetiredModels(retired: ReadonlySet<UniqueModelId>): Promise
 
 /** Models, then defaults, then removals: defaults move off a retired model before it is deleted. */
 async function refreshZhishuModels(signIn: ZhishuSignIn | null): Promise<void> {
-  const { models, retired } = await syncZhishuModels()
+  const { models, retired, leaving, account } = await syncZhishuModels()
   await applyZhishuDefaults(
     models.filter((model) => !retired.has(model.id)),
-    signIn?.recommended ?? ''
+    signIn?.recommended ?? '',
+    leaving
   )
-  await removeRetiredModels(retired)
+  await removeRetiredModels(leaving)
+  localStorage.setItem(SYNCED_ACCOUNT_KEY, account)
   if (failedSignIn === signIn) failedSignIn = null
 }
 
@@ -161,13 +200,15 @@ export function showZhishuSyncFailure(error: unknown, retry: () => void): void {
  * Points every assistant that cannot chat here (see `needsSiteModel`) at `modelId`, not just a lone seeded one: users
  * who added assistants before the site listed any model kept the default one on the hidden upstream free model.
  */
-async function moveStrandedAssistantsTo(modelId: UniqueModelId): Promise<void> {
+async function moveStrandedAssistantsTo(modelId: UniqueModelId, leaving: ReadonlySet<string>): Promise<void> {
   let page = 1
   let fetched = 0
   let total = 0
   do {
     const response = await dataApiService.get('/assistants', { query: { limit: ASSISTANTS_MAX_LIMIT, page } })
-    const stranded = response.items.filter((assistant) => needsSiteModel(assistant.modelId))
+    const stranded = response.items.filter(
+      ({ modelId: current }) => needsSiteModel(current) || leaving.has(current ?? '')
+    )
     await Promise.all(
       stranded.map((assistant) => dataApiService.patch(`/assistants/${assistant.id}`, { body: { modelId } }))
     )
@@ -178,9 +219,12 @@ async function moveStrandedAssistantsTo(modelId: UniqueModelId): Promise<void> {
   } while (fetched < total)
 }
 
-/** Points assistants that cannot chat here, and built-in agents shipped on the upstream free model, at `modelId`. */
-async function moveSeededResourcesTo(modelId: UniqueModelId): Promise<void> {
-  await moveStrandedAssistantsTo(modelId)
+/**
+ * Points assistants that cannot chat here, built-in agents shipped on the upstream free model, and anything on a model
+ * about to be deleted at `modelId`.
+ */
+async function moveSeededResourcesTo(modelId: UniqueModelId, leaving: ReadonlySet<string>): Promise<void> {
+  await moveStrandedAssistantsTo(modelId, leaving)
 
   const limit = 500
   let page = 1
@@ -190,8 +234,9 @@ async function moveSeededResourcesTo(modelId: UniqueModelId): Promise<void> {
     const response = await dataApiService.get('/agents', { query: { limit, page } })
     const seeded = response.items.filter(
       (agent) =>
-        isProtectedBuiltinAgentRole(agent.configuration?.builtin_role) &&
-        (agent.model === null || agent.model === CHERRYAI_DEFAULT_UNIQUE_MODEL_ID)
+        leaving.has(agent.model ?? '') ||
+        (isProtectedBuiltinAgentRole(agent.configuration?.builtin_role) &&
+          (agent.model === null || agent.model === CHERRYAI_DEFAULT_UNIQUE_MODEL_ID))
     )
     await Promise.all(seeded.map((agent) => dataApiService.patch(`/agents/${agent.id}`, { body: { model: modelId } })))
     if (response.items.length === 0) break
@@ -212,7 +257,11 @@ const ZHISHU_SELECTION_SEARCH = 'Baidu|https://www.baidu.com/s?wd={{queryString}
  * site's recommendation, the painting default takes the site's image model, and the upstream
  * first-run wizard and privacy prompt are marked done (this build sends no usage data).
  */
-export async function applyZhishuDefaults(models: Model[], recommended: string): Promise<void> {
+export async function applyZhishuDefaults(
+  models: Model[],
+  recommended: string,
+  leaving: ReadonlySet<string> = new Set()
+): Promise<void> {
   const chosen = pickDefaultModel(models, recommended)
   const { webdavPath, nutstorePath, painting, selectionActions, ...current } = await preferenceService.getMultiple({
     chat: 'chat.default_model_id',
@@ -250,7 +299,7 @@ export async function applyZhishuDefaults(models: Model[], recommended: string):
   }
   if (chosen) {
     Object.assign(updates, planDefaultModelUpdates(models, current, chosen))
-    await moveSeededResourcesTo(chosen.id)
+    await moveSeededResourcesTo(chosen.id, leaving)
   }
   await preferenceService.setMultiple(updates, { optimistic: false })
 }

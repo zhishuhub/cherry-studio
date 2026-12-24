@@ -3,7 +3,6 @@ import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CODEX_PERMISSION_MODES, CODEX_REASONING_EFFORTS } from '@shared/cliConfig'
-import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { TogglePill } from '../TogglePill'
 import { ConfigSelectField } from './ConfigFieldPrimitives'
@@ -84,14 +83,11 @@ export const CodexConfigFields: FC<CodexConfigFieldsProps> = ({ config, onChange
           active={goalMode}
           onClick={() => toggle('goalMode', !goalMode)}
         />
-        {/* Remote compaction renames the provider to "OpenAI"; the Zhishu build keeps the site's provider name. */}
-        {!isZhishuManaged() && (
-          <TogglePill
-            label={t('code.adv.codex.remote_compaction')}
-            active={remoteCompaction}
-            onClick={() => toggle('remoteCompaction', !remoteCompaction)}
-          />
-        )}
+        <TogglePill
+          label={t('code.adv.codex.remote_compaction')}
+          active={remoteCompaction}
+          onClick={() => toggle('remoteCompaction', !remoteCompaction)}
+        />
         <TogglePill
           label={t('code.adv.codex.disable_response_storage')}
           active={disableResponseStorage}

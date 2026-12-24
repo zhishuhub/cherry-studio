@@ -257,7 +257,8 @@ export class RemoteAccessService extends BaseService {
     this.officialRelayRoute = route
     this.officialRelayUnavailable = unavailable
     const config = this.readRelayConfig()
-    if (config.enabled && config.official) this.refreshRelay(false)
+    // Signing out of the Zhishu build ends phones' direct sessions too, not only those through the relay.
+    if (config.enabled && config.official) this.refreshRelay(isZhishuManaged() && !route)
   }
 
   private readRelayConfig() {
@@ -268,8 +269,9 @@ export class RemoteAccessService extends BaseService {
     const parsed = relayOriginSchema.safeParse(rawOrigin)
     const enteredOrigin = custom && parsed.success ? parsed.data : null
     const official = !custom || isOfficialRelayOrigin(enteredOrigin ?? '')
-    // The Zhishu build has no relay settings, so a relay restored from a Cherry Studio backup stays off.
-    const enabled = !isZhishuManaged() && preferences.get('feature.remote_access.relay_enabled')
+    const enabled = preferences.get('feature.remote_access.relay_enabled')
+    // The Zhishu build uses its site's relay only, whatever a restored Cherry Studio backup says.
+    if (isZhishuManaged()) return { enabled, custom: false, enteredOrigin: null, official: true }
     return { enabled, custom, enteredOrigin, official }
   }
 

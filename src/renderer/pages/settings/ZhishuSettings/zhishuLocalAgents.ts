@@ -17,6 +17,8 @@ const logger = loggerService.withContext('ZhishuLocalAgents')
 const NOTIFIED_FAILURES_KEY = 'zhishu.local_agents.notified_failures'
 // Presets that were set up once; deleting one for good must not bring it back on the next start.
 const SET_UP_KEY = 'zhishu.local_agents.set_up'
+// Tools that stayed too old, with the version they were short of, so the user is told once per version.
+const NOTIFIED_OUTDATED_KEY = 'zhishu.local_agents.notified_outdated'
 
 // The first Codex release that knows gpt-6.3-astra. Codex offers reasoning levels only for models its release knows, so
 // raise this when the site starts recommending a newer model.
@@ -47,15 +49,43 @@ export function setUpZhishuLocalAgents(refreshAgents: () => Promise<unknown>): P
 
 /**
  * Moves a tool older than its `MIN_VERSIONS` entry to the newest release, whether this app, the site's one-click setup
- * or the user's own npm installed it. One installed another way can't be upgraded from here (`canUpgrade` is false).
+ * or the user's own npm installed it. One installed another way can't be upgraded from here (`canUpgrade` is false);
+ * the user is told once what to do about it, as when the upgrade fails.
  */
 async function upgradeOldTools(): Promise<void> {
+  const notified = readIdSet(NOTIFIED_OUTDATED_KEY)
   for (const [presetId, minVersion] of MIN_VERSIONS) {
-    const { current, latest, canUpgrade } = await ipcApi.request('ai.local_agents.version', { presetId, latest: true })
-    if (!current || !latest || !canUpgrade || !lt(current, minVersion)) continue
-    const upgraded = await ipcApi.request('ai.local_agents.install', { presetId, targetVersion: latest })
-    if (upgraded.ok) logger.info('Upgraded a coding tool', { presetId, from: current, to: latest })
-    else logger.warn('Upgrading a coding tool failed', { presetId, from: current, to: latest, reason: upgraded.reason })
+    try {
+      const { current, latest, canUpgrade } = await ipcApi.request('ai.local_agents.version', {
+        presetId,
+        latest: true
+      })
+      // Offline the newest version is unknown; the next start looks again.
+      if (!current || !latest || !lt(current, minVersion)) continue
+      if (canUpgrade) {
+        const upgraded = await ipcApi.request('ai.local_agents.install', { presetId, targetVersion: latest })
+        if (upgraded.ok) {
+          logger.info('Upgraded a coding tool', { presetId, from: current, to: latest })
+          continue
+        }
+        logger.warn('Upgrading a coding tool failed', { presetId, from: current, to: latest, reason: upgraded.reason })
+      }
+      const notice = `${presetId}@${minVersion}`
+      if (notified.has(notice)) continue
+      notified.add(notice)
+      writeIdSet(NOTIFIED_OUTDATED_KEY, notified)
+      const name = LOCAL_AGENT_PRESETS.find((preset) => preset.id === presetId)?.name ?? presetId
+      toast.warning({
+        title: i18n.t('zhishu.cli.outdated', { name }),
+        timeout: 15_000,
+        action: {
+          label: i18n.t('zhishu.cli.open'),
+          onClick: () => openRoute('/settings/local-agents', { id: presetId })
+        }
+      })
+    } catch (error) {
+      logger.warn('Checking the version of a coding tool failed', { presetId, error })
+    }
   }
 }
 

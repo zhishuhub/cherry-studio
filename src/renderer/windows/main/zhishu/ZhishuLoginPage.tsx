@@ -30,6 +30,8 @@ function loginErrorKey(error: unknown): string | null {
       return null
     case zhishuErrorCodes.LOGIN_TIMEOUT:
       return 'zhishu.error.timeout'
+    case zhishuErrorCodes.BROWSER_UNAVAILABLE:
+      return 'zhishu.error.browser'
     case zhishuErrorCodes.NETWORK:
       return 'zhishu.error.network'
     case zhishuErrorCodes.TOO_MANY_ATTEMPTS:
@@ -149,6 +151,8 @@ export default function ZhishuLoginPage({ expired = false }: ZhishuLoginPageProp
   const signInWithCopiedCode = useEffectEvent((code: string) => {
     if (!code || triedCodes.current.has(code) || phase === 'code' || phase === 'password') return
     triedCodes.current.add(code)
+    // Kept in the box, so 「登录」 can repeat it after a failure.
+    setLoginCode(code)
     void runLogin('code', () => loginWithCode(code))
   })
   useEffect(() => {

@@ -1,11 +1,14 @@
 import i18n from '@renderer/i18n/resolver'
 import { popup } from '@renderer/services/popup'
 import { toast } from '@renderer/services/toast'
+import { classifyError } from '@renderer/utils/errorClassifier'
+import { serializeToastError } from '@renderer/utils/errorToast'
 import {
   normalizePaintingGenerateError,
   PaintingGenerateError,
   type PaintingGenerateErrorCode
 } from '@shared/ai/paintingGenerateError'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID, ZHISHU_PROVIDER_NAME } from '@shared/data/presets/zhishu'
 
 // Re-export the presentation-free core (codes, class, create/normalize) so
 // paintings renderer code has a single import for painting errors. The
@@ -52,6 +55,12 @@ export function translatePaintingGenerateError(error: Error): string {
 }
 
 export function presentPaintingGenerateError(error: unknown) {
+  // Out of balance: the toast offers to top up, the popup would not.
+  if (isZhishuManaged() && classifyError(serializeToastError(error)).category === 'quota') {
+    toast.errorFromException(error, { provider: { id: ZHISHU_PROVIDER_ID, name: ZHISHU_PROVIDER_NAME } })
+    return
+  }
+
   const normalized = normalizePaintingGenerateError(error)
   const message = translatePaintingGenerateError(normalized)
 

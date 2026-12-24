@@ -80,8 +80,6 @@ const MODEL_SELECTOR_DIALOG_HEIGHT = 560
 const DEFAULT_PRIORITIZED_PROVIDER_IDS: readonly string[] = []
 const MODEL_SELECTOR_NAVIGATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Enter'])
 const DEFAULT_MODEL_SELECTOR_KEYBOARD_PAGE_SIZE = Math.max(1, Math.floor(MODEL_SELECTOR_CONTENT_HEIGHT / ITEM_HEIGHT))
-// Zhishu Workbench: the main window's login gate (windows/main/zhishu/ZhishuGate) runs the site model sync, which
-// lives in pages/ and cannot be imported here.
 
 const estimateModelSelectorItemSize = () => ITEM_HEIGHT
 type ModelSelectorScrollAlign = NonNullable<Parameters<DynamicVirtualListRef['scrollToIndex']>[1]>['align']
@@ -1072,6 +1070,8 @@ export function ModelSelector(props: ModelSelectorProps) {
     closeBeforeSettingsNavigation('/settings/provider')
   }, [closeBeforeSettingsNavigation])
 
+  // Zhishu Workbench: the main window's login gate (windows/main/zhishu/ZhishuGate) runs the site model sync, which
+  // lives in pages/ and cannot be imported here.
   const handleRefreshZhishuModels = useCallback(() => {
     if (EventEmitter.listenerCount(EVENT_NAMES.ZHISHU_REFRESH_MODELS) > 0) {
       void EventEmitter.emit(EVENT_NAMES.ZHISHU_REFRESH_MODELS)

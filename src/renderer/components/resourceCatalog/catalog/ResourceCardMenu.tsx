@@ -10,6 +10,7 @@ import { useAssistantMutationsById } from '@renderer/hooks/resourceCatalog'
 import { toast } from '@renderer/services/toast'
 import type { ResourceItem } from '@renderer/types/resourceCatalog'
 import { isProtectedBuiltinAgentRole } from '@shared/ai/builtinAgent'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { Group } from '@shared/data/types/group'
 import { isPluginManagedSkill } from '@shared/utils/pluginClassification'
 
@@ -177,14 +178,14 @@ function useResourceCardMenuItems({
           onClose?.()
         }
       })
-    if (isPluginSkill && onManagePlugin)
+    if (isPluginSkill && !isZhishuManaged())
       items.push({
         type: 'command',
         id: 'manage-plugin',
         label: t('settings.skills.manageInPlugins'),
         icon: <ExternalLink size={14} />,
         run: () => {
-          onManagePlugin(resource.raw.sourcePluginId ?? undefined)
+          onManagePlugin?.(resource.raw.sourcePluginId ?? undefined)
           onClose?.()
         }
       })

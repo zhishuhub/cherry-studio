@@ -158,6 +158,8 @@ export function buildUsageExportRows(
     ]
   })
 
+  // Costs are not recorded in the Zhishu build: leave out the cost, currency and cost source columns.
+  if (isZhishuManaged()) for (const row of [headers, ...rows]) row.splice(10, 3)
   return { headers, rows }
 }
 

@@ -26,7 +26,6 @@ import {
 import { SettingDivider, SettingRow, SettingTitleExternalLink } from '@renderer/components/SettingsPrimitives'
 import { useCherryAccountSession } from '@renderer/hooks/useCherryAccountSession'
 import { startCherryCloudSubscription } from '@renderer/services/cherryCloudSubscription'
-import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import type { useRelayPreferences } from './useRelayPreferences'
 
@@ -192,8 +191,7 @@ export function RemoteConnectionSettings({
 
   return (
     <div className="flex flex-col gap-1">
-      {/* The Zhishu build connects over the local network only. */}
-      <section hidden={isZhishuManaged()} aria-label={t('deviceConnections.relay.section')}>
+      <section aria-label={t('deviceConnections.relay.section')}>
         <SettingRow>
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -308,7 +306,7 @@ export function RemoteConnectionSettings({
         )}
       </section>
 
-      {!isZhishuManaged() && <SettingDivider className={settingsFlatDividerClassName} />}
+      <SettingDivider className={settingsFlatDividerClassName} />
 
       <section aria-label={t('deviceConnections.lan.title')}>
         <SettingRow>

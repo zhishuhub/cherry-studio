@@ -138,7 +138,7 @@ export class SkillService {
     return { ...skill, isEnabled: skill.isGlobalEnabled && options.isEnabled }
   }
 
-  /** Enable a skill across every existing agent. Used in Zhishu builds when a skill-square skill is installed. */
+  /** Enable a skill across every existing agent. Used when a new builtin skill is installed. */
   enableForAllAgents(skillId: string): void {
     const agentIds = agentGlobalSkillService.upsertJoinForAllAgents(skillId, true)
 

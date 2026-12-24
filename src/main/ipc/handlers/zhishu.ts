@@ -23,6 +23,7 @@ export const zhishuHandlers: IpcHandlersFor<typeof zhishuRequestSchemas> = {
   'zhishu.get_balance': () => zhishuAccountService.getBalance(),
   'zhishu.get_spend': () => zhishuAccountService.getSpend(),
   'zhishu.get_topup_info': () => zhishuAccountService.getTopUpInfo(),
+  'zhishu.phone_available': async () => (await zhishuAccountService.getRelayGrant()) !== null,
   'zhishu.get_setup_gift': () => zhishuAccountService.getSetupGift(),
   'zhishu.claim_setup_gift': () => zhishuAccountService.claimSetupGift(),
   'zhishu.get_checkin': () => zhishuAccountService.getCheckin(),

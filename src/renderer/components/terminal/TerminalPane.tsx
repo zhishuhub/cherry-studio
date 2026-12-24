@@ -80,15 +80,14 @@ export function TerminalPane({
               <span role="status" className="flex-1">
                 {t('terminal.ended')}
               </span>
-              {!isZhishuManaged() && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={terminal.creating}
-                  onClick={() => (onNewTerminal ? onNewTerminal() : void terminal.create())}>
-                  {t('terminal.new_terminal')}
-                </Button>
-              )}
+              <Button
+                className={isZhishuManaged() ? 'hidden' : undefined}
+                variant="outline"
+                size="sm"
+                disabled={terminal.creating}
+                onClick={() => (onNewTerminal ? onNewTerminal() : void terminal.create())}>
+                {t('terminal.new_terminal')}
+              </Button>
             </div>
           )}
           {resource.kind === 'pty' && (resource.cleanup !== 'confirmed' || resource.screenAvailable) ? (
@@ -123,15 +122,14 @@ export function TerminalPane({
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center text-sm text-muted-foreground">
           <TerminalSquare className="size-8" aria-hidden />
           <p>{t(activeTerminalId ? 'terminal.unavailable' : 'terminal.empty')}</p>
-          {!isZhishuManaged() && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={terminal.creating}
-              onClick={() => (onNewTerminal ? onNewTerminal() : void terminal.create())}>
-              {t('terminal.new_terminal')}
-            </Button>
-          )}
+          <Button
+            className={isZhishuManaged() ? 'hidden' : undefined}
+            variant="outline"
+            size="sm"
+            disabled={terminal.creating}
+            onClick={() => (onNewTerminal ? onNewTerminal() : void terminal.create())}>
+            {t('terminal.new_terminal')}
+          </Button>
         </div>
       )}
     </div>

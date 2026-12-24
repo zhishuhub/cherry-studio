@@ -8,6 +8,8 @@ export const zhishuErrorCodes = {
   LOGIN_CANCELLED: 'ZHISHU_LOGIN_CANCELLED',
   /** Nobody came back from the browser within the time limit. */
   LOGIN_TIMEOUT: 'ZHISHU_LOGIN_TIMEOUT',
+  /** No browser could be opened for the browser sign-in. */
+  BROWSER_UNAVAILABLE: 'ZHISHU_BROWSER_UNAVAILABLE',
   /** The site could not be reached. */
   NETWORK: 'ZHISHU_NETWORK',
   /** The site's rate limit kicked in (repeated attempts). */

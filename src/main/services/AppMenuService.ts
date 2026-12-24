@@ -179,59 +179,60 @@ export class AppMenuService extends BaseService {
       {
         type: 'submenu',
         label: t('appMenu.help'),
-        children: isZhishuManaged()
-          ? this.zhishuHelpItems()
-          : [
-              {
-                type: 'custom',
-                label: t('appMenu.website'),
-                click: () => {
-                  void application
-                    .get('MainWindowService')
-                    .openWebsite(websiteUrl)
-                    .catch((error) => logger.warn('Failed to open website', { error }))
-                }
-              },
-              {
-                type: 'custom',
-                label: t('appMenu.documentation'),
-                click: () => {
-                  void application
-                    .get('MainWindowService')
-                    .openWebsite(`${websiteUrl}/docs`)
-                    .catch((error) => logger.warn('Failed to open website', { error }))
-                }
-              },
-              {
-                type: 'custom',
-                label: t('appMenu.doctor'),
-                click: () => {
-                  openSettingsInMainWindow(doctorSettingsPath('checks'))
-                }
-              },
-              {
-                type: 'custom',
-                label: t('appMenu.feedback'),
-                click: () => {
-                  void application
-                    .get('MainWindowService')
-                    .openWebsite('https://github.com/CherryHQ/cherry-studio/issues/new/choose')
-                    .catch((error) => logger.warn('Failed to open website', { error }))
-                }
-              },
-              {
-                type: 'custom',
-                label: t('appMenu.releases'),
-                click: () => {
-                  void application
-                    .get('MainWindowService')
-                    .openWebsite('https://github.com/CherryHQ/cherry-studio/releases')
-                    .catch((error) => logger.warn('Failed to open website', { error }))
-                }
-              }
-            ]
+        children: [
+          {
+            type: 'custom',
+            label: t('appMenu.website'),
+            click: () => {
+              void application
+                .get('MainWindowService')
+                .openWebsite(websiteUrl)
+                .catch((error) => logger.warn('Failed to open website', { error }))
+            }
+          },
+          {
+            type: 'custom',
+            label: t('appMenu.documentation'),
+            click: () => {
+              void application
+                .get('MainWindowService')
+                .openWebsite(`${websiteUrl}/docs`)
+                .catch((error) => logger.warn('Failed to open website', { error }))
+            }
+          },
+          {
+            type: 'custom',
+            label: t('appMenu.doctor'),
+            click: () => {
+              openSettingsInMainWindow(doctorSettingsPath('checks'))
+            }
+          },
+          {
+            type: 'custom',
+            label: t('appMenu.feedback'),
+            click: () => {
+              void application
+                .get('MainWindowService')
+                .openWebsite('https://github.com/CherryHQ/cherry-studio/issues/new/choose')
+                .catch((error) => logger.warn('Failed to open website', { error }))
+            }
+          },
+          {
+            type: 'custom',
+            label: t('appMenu.releases'),
+            click: () => {
+              void application
+                .get('MainWindowService')
+                .openWebsite('https://github.com/CherryHQ/cherry-studio/releases')
+                .catch((error) => logger.warn('Failed to open website', { error }))
+            }
+          }
+        ]
       }
     ]
+
+    if (isZhishuManaged())
+      items[items.length - 1] = { type: 'submenu', label: t('appMenu.help'), children: this.zhishuHelpItems() }
 
     const template = toElectronMenuTemplate(items, {
       executeCommand: (command, context) => {

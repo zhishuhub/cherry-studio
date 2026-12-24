@@ -9,6 +9,7 @@ import { usePreference } from '@data/hooks/usePreference'
 import { loggerService } from '@logger'
 import { useTimer } from '@renderer/hooks/useTimer'
 import { getHttpMessageLabelKey, getProviderLabelKey } from '@renderer/i18n/label'
+import { isZhishuTeamMember, openZhishuRecharge } from '@renderer/services/zhishuAppPage'
 import type { SerializedError } from '@renderer/types/error'
 import { getCherryCloudErrorPresentation } from '@renderer/utils/cherryCloudErrorPresentation'
 import { formatErrorMessageWithPrefix, providerErrorText } from '@renderer/utils/error'
@@ -23,6 +24,7 @@ import {
 } from '@renderer/utils/errorClassifier'
 import { isAgentSessionTopic } from '@shared/ai/agentSessionTopic'
 import { isManagedCherryProviderId } from '@shared/data/presets/cherryai'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { isIncompleteMaxOutputTokensError, parseInsufficientCreditMaxTokens } from '@shared/utils/errorCategory'
 
 import { useMessageListActions } from '../MessageListProvider'
@@ -231,6 +233,9 @@ const MessageErrorInfo: React.FC<{
   const cloudPresentation = getCherryCloudErrorPresentation(error, providerId, classification.category)
   const cherryCloudQuotaRejection = cloudPresentation.quota
   const cherryCloudQuotaText = cherryCloudQuotaRejection ? cloudPresentation.text : ''
+  // Topping up is the way on; a team member's balance is topped up by the main account.
+  const zhishuQuota = isZhishuManaged() && classification.category === 'quota'
+  const zhishuTeamQuota = zhishuQuota && isZhishuTeamMember()
   // An app-owned i18nKey is the throwing code's own display text — prefer it over a
   // pattern-matched category heading even on a message that carries a model providerId
   // (e.g. local durable storage failures during a Work turn). Keys that carry an explicit
@@ -239,6 +244,7 @@ const MessageErrorInfo: React.FC<{
   const localizedErrorMessage = useMemo(() => {
     if (cherryCloudQuotaRejection) return t('models.detail.quota_insufficient_for_request')
     if (useAppOwnedHeading) return t(appOwnedErrorKey)
+    if (zhishuTeamQuota) return t('zhishu.account.low_hint_team')
     if (localModelFailure) {
       const { providerId: failedProviderId, modelId } = localModelFailure
       if (modelId) {
@@ -271,11 +277,12 @@ const MessageErrorInfo: React.FC<{
     error,
     localModelFailure,
     providerId,
-    t
+    t,
+    zhishuTeamQuota
   ])
 
   const canDiagnose =
-    dataCollectionEnabled &&
+    (dataCollectionEnabled || isZhishuManaged()) &&
     claudeCodeExitCategory === undefined &&
     !hasAppOwnedI18nKey &&
     classification.category === 'unknown' &&
@@ -331,6 +338,10 @@ const MessageErrorInfo: React.FC<{
 
   const onNavigate = (e: React.MouseEvent) => {
     e.stopPropagation()
+    if (zhishuQuota) {
+      void openZhishuRecharge()
+      return
+    }
     if (classification.navTarget) {
       void navigateErrorTarget?.(classification.navTarget)
     }
@@ -339,7 +350,11 @@ const MessageErrorInfo: React.FC<{
   const canOpenDetail = !!openErrorDetail
   const canRemoveErrorPart = !!removeMessageErrorPart
   const canNavigate =
-    !useAppOwnedHeading && !!classification.navTarget && !!navigateErrorTarget && !cherryCloudQuotaRejection
+    !useAppOwnedHeading &&
+    !!classification.navTarget &&
+    !!navigateErrorTarget &&
+    !cherryCloudQuotaRejection &&
+    !zhishuTeamQuota
 
   return (
     <div
@@ -407,7 +422,7 @@ const MessageErrorInfo: React.FC<{
             variant="outline"
             className="rounded-[5px] text-muted-foreground hover:border-border-strong hover:bg-accent hover:text-foreground"
             onClick={onNavigate}>
-            {t('error.diagnosis.go_to_settings')}
+            {t(zhishuQuota ? 'zhishu.account.recharge' : 'error.diagnosis.go_to_settings')}
           </Button>
         )}
         {canOpenDetail && (

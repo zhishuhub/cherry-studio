@@ -3,8 +3,9 @@ import * as z from 'zod'
 import { application } from '@application'
 import { maxAccessGrantBytes } from '@cherrystudio/relay-protocol'
 import { loggerService } from '@logger'
-import { BaseService, DependsOn, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
+import { BaseService, Conditional, DependsOn, Injectable, Phase, ServicePhase, when } from '@main/core/lifecycle'
 import { getAccountEdition } from '@main/services/cherryCloud/cloudOrigin'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { CherryCloudStatus } from '@shared/ipc/schemas/cherryCloud'
 import { OFFICIAL_RELAY_ORIGINS } from '@shared/utils/officialRelay'
 
@@ -25,6 +26,7 @@ const expiryMarginMs = 15_000
 @Injectable('OfficialRelayAccessService')
 @ServicePhase(Phase.WhenReady)
 @DependsOn(['CherryCloudService', 'RemoteAccessService'])
+@Conditional(when(() => !isZhishuManaged(), 'Zhishu Workbench uses ZhishuRelayService'))
 export class OfficialRelayAccessService extends BaseService {
   protected async onInit(): Promise<void> {
     const cloud = application.get('CherryCloudService')

@@ -61,7 +61,7 @@ function NotificationItem({
   })
   const release = record.target?.kind === 'release' ? record.target : null
   const announcement = record.target?.kind === 'announcement' ? record.target : null
-  // Zhishu build: the low-balance notice tops up in the app instead of opening the website.
+  // Zhishu build: the low-balance notice opens the wallet page of the account’s own site.
   const zhishuRecharge = isZhishuManaged() && record.kind === ZHISHU_LOW_BALANCE_NOTIFICATION_KIND
   const announcementUrl = zhishuRecharge ? undefined : announcement?.url
   const expandable = !!(release || announcement)

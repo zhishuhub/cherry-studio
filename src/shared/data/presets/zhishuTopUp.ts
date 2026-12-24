@@ -4,7 +4,7 @@
  * voucher hint follows. Top-ups happen on the site's wallet page. No Electron or React here, so both sides and the tests share it.
  */
 
-import type { ZhishuBalance, ZhishuTopUpInfo, ZhishuTopUpPackage } from '@shared/ipc/schemas/zhishu'
+import type { ZhishuBalance, ZhishuTopUpInfo } from '@shared/ipc/schemas/zhishu'
 
 export const EMPTY_ZHISHU_BALANCE: ZhishuBalance = {
   display: '',
@@ -24,10 +24,6 @@ type Raw = Record<string, unknown>
 
 function isRaw(value: unknown): value is Raw {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function finiteNumber(value: unknown, fallback = 0): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
 function text(value: unknown): string {
@@ -52,32 +48,9 @@ export function parseZhishuBalance(data: unknown): ZhishuBalance {
   }
 }
 
-function parsePackages(value: unknown): ZhishuTopUpPackage[] {
-  if (!Array.isArray(value)) return []
-  return value.flatMap((entry) => {
-    if (!isRaw(entry)) return []
-    const id = text(entry.id)
-    if (!id) return []
-    return [
-      {
-        id,
-        payAmount: finiteNumber(entry.pay_amount),
-        creditAmount: finiteNumber(entry.credit_amount),
-        imageCredits: Math.max(0, Math.floor(finiteNumber(entry.image_credits))),
-        custom: entry.custom === true
-      }
-    ]
-  })
-}
-
-/** The site's top-up info (the same reply its wallet page reads). */
+/** What the app needs of the site's top-up info; topping up itself happens on the site's wallet page. */
 export function parseZhishuTopUpInfo(data: unknown): ZhishuTopUpInfo {
-  const raw = isRaw(data) ? data : {}
-  return {
-    wechat: { enabled: raw.enable_wechat_pay_topup === true, packages: parsePackages(raw.wechat_pay_packages) },
-    alipay: { enabled: raw.enable_alipay_topup === true, packages: parsePackages(raw.alipay_packages) },
-    imageCreditModels: modelNames(raw.image_credit_models)
-  }
+  return { imageCreditModels: isRaw(data) ? modelNames(data.image_credit_models) : [] }
 }
 
 /**

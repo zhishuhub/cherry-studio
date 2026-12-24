@@ -70,6 +70,7 @@ export default function ZhishuWelcome() {
           ))}
         </div>
         <p className="text-muted-foreground text-xs">{t('zhishu.welcome.tools_hint')}</p>
+        {isWin && <p className="text-muted-foreground text-xs">{t('zhishu.welcome.selection_hint')}</p>}
         <Button variant="ghost" size="sm" className="self-end" onClick={() => start()}>
           {t('zhishu.welcome.skip')}
         </Button>

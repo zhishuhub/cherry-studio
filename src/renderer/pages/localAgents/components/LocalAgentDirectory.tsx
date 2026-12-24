@@ -568,7 +568,8 @@ export function LocalAgentDirectory({
             <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t('common.no_results')}</p>
           )}
         </ScrollArea>
-        <div className="shrink-0 px-2 pb-2">
+        {/* The Zhishu build offers only the agents the site issues a key for. */}
+        <div className={cn('shrink-0 px-2 pb-2', isZhishuManaged() && 'hidden')}>
           <Button
             variant="outline"
             size="sm"
@@ -1204,7 +1205,8 @@ export function LocalAgentDetails({
                 )}
               </div>
               <div className="flex max-w-full flex-wrap items-center gap-1.5">
-                {cliConfigEntry}
+                {/* The Zhishu build does not run on these files. */}
+                {!zhishu && cliConfigEntry}
                 <Tooltip content={t('common.advanced_settings')} asChild>
                   <Button
                     variant="ghost"
@@ -1217,21 +1219,22 @@ export function LocalAgentDetails({
                   </Button>
                 </Tooltip>
                 {/* The feedback goes to an upstream issue, which the Zhishu build does not offer. */}
-                {!zhishu && (
-                  <Button
-                    asChild
-                    variant="link"
-                    size="sm"
-                    className="px-1 text-muted-foreground hover:text-foreground focus-visible:text-foreground">
-                    <a
-                      href={LOCAL_AGENTS_FEEDBACK_ISSUE_URL}
-                      onClick={openExternalWebsiteFromLink}
-                      onAuxClick={openExternalWebsiteFromLink}>
-                      {t('settings.about.feedback.button')}
-                      <ArrowUpRight className="size-3" aria-hidden />
-                    </a>
-                  </Button>
-                )}
+                <Button
+                  asChild
+                  variant="link"
+                  size="sm"
+                  className={cn(
+                    'px-1 text-muted-foreground hover:text-foreground focus-visible:text-foreground',
+                    zhishu && 'hidden'
+                  )}>
+                  <a
+                    href={LOCAL_AGENTS_FEEDBACK_ISSUE_URL}
+                    onClick={openExternalWebsiteFromLink}
+                    onAuxClick={openExternalWebsiteFromLink}>
+                    {t('settings.about.feedback.button')}
+                    <ArrowUpRight className="size-3" aria-hidden />
+                  </a>
+                </Button>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">

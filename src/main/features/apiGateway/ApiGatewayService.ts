@@ -13,6 +13,7 @@ import type { RecoverableModelTransportFailure } from '@main/ai/runtime/aiSdk'
 import type { InProcessUsageContext } from '@main/ai/types'
 import { createLatestReconciler, type LatestReconciler } from '@main/core/concurrency/latestReconciler'
 import { type Activatable, BaseService, DependsOn, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { ServiceTierSelection } from '@shared/data/types/model'
 import type { RetryPartData } from '@shared/data/types/uiParts'
 import type { OutputFor } from '@shared/ipc/types'
@@ -211,6 +212,8 @@ export class ApiGatewayService extends BaseService implements Activatable {
   }
 
   private listeningHost(): string {
+    // The Zhishu build has no page to open or close the gateway to the network, so a restored backup can't open it either.
+    if (isZhishuManaged()) return '127.0.0.1'
     const config = this.getCurrentConfig()
     return config.enabled && (config.host === '0.0.0.0' || this.isLanHttpEnabled()) ? '0.0.0.0' : '127.0.0.1'
   }

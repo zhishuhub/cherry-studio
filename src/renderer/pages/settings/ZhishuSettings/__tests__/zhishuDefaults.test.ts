@@ -57,6 +57,12 @@ describe('findRetiredModels', () => {
     expect(findRetiredModels([chat, claude, gemini], new Set())).toEqual([])
     expect(findRetiredModels([chat, claude, gemini], new Set([chat.id, 'zhishu::gpt-6']))).toEqual([])
   })
+
+  it('takes the list as it is after another account signed in, whose site may sell other models', () => {
+    const other = new Set([chat.id, 'zhishu::gpt-6'])
+    expect(findRetiredModels([chat, claude, gemini], other, true)).toEqual([claude.id, gemini.id])
+    expect(findRetiredModels([chat, claude, gemini], new Set(), true)).toEqual([])
+  })
 })
 
 describe('pickDefaultModel', () => {

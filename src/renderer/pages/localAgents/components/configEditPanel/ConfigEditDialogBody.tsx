@@ -30,8 +30,8 @@ export interface ConfigEditDialogBodyProps {
   provider: Provider
   providerName: string
   providerIcon: ComponentProps<typeof ProviderAvatarPrimitive>['logo']
-  /** Settings route opened from the header link (real provider page, or the gateway settings page); none hides it. */
-  providerSettingsPath?: `/settings/${string}`
+  /** Settings route opened from the header link (real provider page, or the gateway settings page). */
+  providerSettingsPath: `/settings/${string}`
   theme: ComponentProps<typeof SettingContainer>['theme']
   isClaudeTool: boolean
   claudeModelMode: ClaudeModelMode
@@ -104,21 +104,19 @@ export const ConfigEditDialogBody: FC<ConfigEditDialogBodyProps> = ({
               />
             )}
             <span className="min-w-0 truncate">{providerName}</span>
-            {providerSettingsPath && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="shrink-0 text-muted-foreground hover:text-foreground"
-                aria-label={t('code.open_provider_settings')}
-                title={t('code.open_provider_settings')}
-                onClick={() => {
-                  onClose()
-                  openSettingsTab(providerSettingsPath)
-                }}>
-                <ArrowUpRight className="size-3.5" />
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0 text-muted-foreground hover:text-foreground"
+              aria-label={t('code.open_provider_settings')}
+              title={t('code.open_provider_settings')}
+              onClick={() => {
+                onClose()
+                openSettingsTab(providerSettingsPath)
+              }}>
+              <ArrowUpRight className="size-3.5" />
+            </Button>
           </DialogTitle>
         </DialogHeader>
 

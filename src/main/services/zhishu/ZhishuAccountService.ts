@@ -7,6 +7,8 @@ import { app, clipboard, net, shell } from 'electron'
 import semver from 'semver'
 
 import { application } from '@application'
+import { maxAccessGrantBytes } from '@cherrystudio/relay-protocol'
+import { relayOriginSchema } from '@cherrystudio/remote-protocol'
 import { loggerService } from '@logger'
 import { providerService } from '@main/data/services/ProviderService'
 import { getMachineCode } from '@main/services/cherryCloud/machineCode'
@@ -44,6 +46,13 @@ import type {
 } from '@shared/ipc/schemas/zhishu'
 
 const logger = loggerService.withContext('ZhishuAccountService')
+
+/** A short-lived pass to the relay phones connect through. */
+export interface ZhishuRelayGrant {
+  origin: string
+  grant: string
+  expiresAt: number
+}
 
 const LOGIN_TIMEOUT_MS = 5 * 60 * 1000
 const REQUEST_TIMEOUT_MS = 20_000
@@ -149,6 +158,8 @@ function parseCheckin(data: unknown): ZhishuCheckin {
 export class ZhishuAccountService {
   private pending: PendingLogin | null = null
   private keyCheck: Promise<unknown> | null = null
+  /** Told after every sign-in and sign-out. */
+  onAccountChange?: () => void
   /** Per-tool keys belong to the signed-in account, so sign-in and sign-out drop them. */
   private toolKeys = new Map<ZhishuTool, Promise<ZhishuToolKey>>()
 
@@ -303,6 +314,7 @@ export class ZhishuAccountService {
     const website = normalizeZhishuSite(result.data?.site ?? '') ?? site
     const apiHost = normalizeZhishuSite(result.data?.base_url ?? '') ?? website
     this.saveAccount(website, apiHost, apiKey, result.data?.user_name ?? '')
+    this.onAccountChange?.()
     logger.info('Signed in to Zhishu', { site: website, via: path })
     return { status: this.getStatus(), defaultModel: result.data?.default_model ?? '' }
   }
@@ -319,6 +331,7 @@ export class ZhishuAccountService {
       providerService.replaceApiKeys(ZHISHU_PROVIDER_ID, [])
       providerService.update(ZHISHU_PROVIDER_ID, { isEnabled: false })
     }
+    this.onAccountChange?.()
     return this.getStatus()
   }
 
@@ -451,6 +464,30 @@ export class ZhishuAccountService {
     )
   }
 
+  /** A pass to the site's phone relay; null when the site has none, is too old for it or refuses this account. */
+  async getRelayGrant(): Promise<ZhishuRelayGrant | null> {
+    let data: unknown
+    try {
+      data = await this.requestAccount('POST', '/api/apps/connect/relay-grant')
+    } catch (error) {
+      const code = error instanceof IpcError ? error.code : ''
+      if (code === zhishuErrorCodes.UNSUPPORTED || code === zhishuErrorCodes.REJECTED) return null
+      throw error
+    }
+    const reply = (data ?? {}) as { enabled?: boolean; origin?: string; grant?: string; expires_at?: string }
+    if (!reply.enabled) return null
+    const origin = relayOriginSchema.safeParse(reply.origin)
+    const grant = reply.grant ?? ''
+    const expiresAt = Date.parse(reply.expires_at ?? '')
+    const validGrant = grant.length <= maxAccessGrantBytes && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(grant)
+    // Not compared with this computer's clock, which may be wrong; the relay judges the time.
+    if (!origin.success || !validGrant || Number.isNaN(expiresAt)) {
+      logger.warn('The Zhishu site sent an unusable relay grant')
+      throw new IpcError(zhishuErrorCodes.NETWORK, '')
+    }
+    return { origin: origin.data, grant, expiresAt }
+  }
+
   /**
    * One call with the account key; returns the reply's `data`. Failures are thrown as error codes the
    * caller words itself; only the site's own refusal text travels in the message (REJECTED), empty when it gave none.
@@ -467,6 +504,8 @@ export class ZhishuAccountService {
           ...(body ? { 'Content-Type': 'application/json' } : {})
         },
         body: body ? JSON.stringify(body) : undefined,
+        // Older sites let a 404 be cached for a week, which would hide the feature after the site has it.
+        cache: 'no-store',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       })
     } catch (error) {
@@ -751,7 +790,7 @@ export class ZhishuAccountService {
         authorizeUrl.searchParams.set('code_challenge_method', 'S256')
         shell.openExternal(authorizeUrl.toString()).catch((error: unknown) => {
           logger.warn('Failed to open the browser for Zhishu sign-in', error as Error)
-          finish(() => reject(new IpcError(zhishuErrorCodes.NETWORK, 'Could not open the browser')))
+          finish(() => reject(new IpcError(zhishuErrorCodes.BROWSER_UNAVAILABLE, 'Could not open the browser')))
         })
       })
     })

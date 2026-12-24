@@ -9,6 +9,7 @@ import googlePlayLogo from '@renderer/assets/images/deviceConnections/google-pla
 import iosLogo from '@renderer/assets/images/deviceConnections/ios.svg'
 import { useAppEdition } from '@renderer/hooks/useAppEdition'
 import { ipcApi } from '@renderer/ipc'
+import { cn } from '@renderer/utils/style'
 import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 export function MobileAppDownload() {
@@ -110,7 +111,10 @@ export function MobileAppDownload() {
                 <Button
                   variant="link"
                   size="sm"
-                  className="h-auto max-w-full py-1.5 whitespace-normal text-muted-foreground shadow-none"
+                  className={cn(
+                    'h-auto max-w-full py-1.5 whitespace-normal text-muted-foreground shadow-none',
+                    isZhishuManaged() && 'hidden'
+                  )}
                   onClick={() =>
                     void ipcApi.request(
                       'system.shell.open_external_website',
