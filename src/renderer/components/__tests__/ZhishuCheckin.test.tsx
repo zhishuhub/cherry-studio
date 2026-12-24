@@ -66,7 +66,7 @@ describe('Zhishu check-in', () => {
     expect(await screen.findByRole('button', { name: 'zhishu.checkin.sign_reward $0.50' })).toBeVisible()
     expect(screen.getAllByRole('listitem').at(-1)).toHaveTextContent('zhishu.checkin.day 7$3')
 
-    await userEvent.click(screen.getByRole('menuitem', { name: 'zhishu.checkin.sign+$0.50' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'zhishu.checkin.sign +$0.50' }))
 
     expect(await screen.findByText('zhishu.checkin.signed')).toBeVisible()
     expect(screen.getByRole('status')).toHaveTextContent('zhishu.checkin.streak_next 6 $3')
