@@ -120,9 +120,10 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
 
+      # Intel Mac 的构建机很慢，图片压缩那项要跑 30 秒，超时放宽到 2 分钟
       - name: Test Zhishu changes
         run: >-
-          pnpm exec vitest run
+          pnpm exec vitest run --testTimeout=120000
           src/shared/data/presets/__tests__/zhishu.test.ts
           src/shared/data/presets/__tests__/zhishuTopUp.test.ts
           src/renderer/pages/settings/ZhishuSettings/__tests__/zhishuDefaults.test.ts
