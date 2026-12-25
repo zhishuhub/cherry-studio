@@ -350,7 +350,7 @@ function WorkbenchGroupPaneInner({
                     )}
                     onClick={workbench.selectConversation}>
                     <MessageSquare className="size-3.5" aria-hidden />
-                    {t('agent.session.group.conversation')}
+                    {t(isZhishuManaged() ? 'zhishu.agent.task_tab' : 'agent.session.group.conversation')}
                   </Button>
                 </div>
               </div>

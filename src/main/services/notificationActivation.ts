@@ -6,9 +6,11 @@ import { notificationRecordService } from '@data/services/NotificationRecordServ
 import { topicService } from '@data/services/TopicService'
 import { loggerService } from '@logger'
 import { t } from '@main/i18n'
+import { ZHISHU_TASKS_SPEND_LIMIT_NOTIFICATION_KIND } from '@shared/data/presets/zhishuTasks'
 import type { ConversationNavigationTarget } from '@shared/types/navigation'
 
 import { openNotificationInMainWindow, openRouteInMainWindow } from './mainWindowNavigation'
+import { openSpendLimitPage } from './zhishu/zhishuTaskSpendLimit'
 
 const logger = loggerService.withContext('notificationActivation')
 
@@ -16,6 +18,7 @@ export async function activateNotification(id: string): Promise<void> {
   const record = notificationRecordService.getById(id)
   if (!record) throw new Error(t('notification.center.target_unavailable'))
   notificationRecordService.markRead(id)
+  if (record.kind === ZHISHU_TASKS_SPEND_LIMIT_NOTIFICATION_KIND) return openSpendLimitPage()
   const target = record.target
   if (!target) return
   if (target.kind === 'conversation') {

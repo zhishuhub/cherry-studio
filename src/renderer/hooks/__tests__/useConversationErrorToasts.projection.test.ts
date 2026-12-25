@@ -2,6 +2,7 @@ import { projectionIpc } from '@test-mocks/renderer/ProjectionIpc'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
+import zhCN from '@renderer/i18n/locales/zh-cn.json'
 import { toast } from '@renderer/services/toast'
 import type { MessageProjectionView, TopicProjectionState } from '@shared/ai/messageProjection'
 
@@ -138,7 +139,7 @@ it('reports an unknown error when an error finish carries no detail', async () =
   await act(async () => ipc.attachments[0].resolve(view))
   await waitFor(() =>
     expect(toast.errorFromException).toHaveBeenCalledWith(
-      expect.objectContaining({ message: '发生未知错误' }),
+      expect.objectContaining({ message: zhCN['error.diagnosis.unknown'] }),
       expect.anything()
     )
   )

@@ -1457,7 +1457,7 @@ export function LocalAgentDetails({
                           disabled={!!chatDisabledReason}
                           onClick={() => void goToChat()}>
                           <MessageSquare className="lucide-custom size-3.5 text-muted-foreground" />
-                          {t('title.chat')}
+                          {t(zhishu ? 'zhishu.cli.use' : 'title.chat')}
                         </Button>
                       </span>
                     </Tooltip>

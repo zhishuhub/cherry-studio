@@ -26,6 +26,7 @@ import { agentTaskRunService } from '@data/services/AgentTaskRunService'
 import { TASK_RUN_RESULT_JSON_SCHEMA } from '@main/ai/agents/taskRunResult'
 import { toolApprovalRegistry, type DispatchDecision } from '@main/ai/toolApproval/ToolApprovalRegistry'
 import { t } from '@main/i18n'
+import { zhishuAccountEpoch } from '@main/services/zhishu/zhishuAccountEpoch'
 import { projectBuiltinToolCall } from '@main/utils/builtinToolAdapter'
 import { executeCommand } from '@main/utils/processRunner'
 import type { AgentSessionSlashCommand } from '@shared/ai/agentSessionSlashCommands'
@@ -125,6 +126,8 @@ export class LocalClaudeConnection extends ClaudeSdkConnection<LocalRuntimeConne
   private provisionalNativeConfirmed = false
   private promptSuggestionsEnabled = false
   private taskRunResult = false
+  /** Zhishu build: the process holds this account's key, so another account needs a new one. */
+  private readonly accountEpoch = zhishuAccountEpoch()
 
   get localRuntime(): LocalAgentRuntime {
     return this.config
@@ -563,6 +566,7 @@ export class LocalClaudeConnection extends ClaudeSdkConnection<LocalRuntimeConne
 
   async reconcile({ headless = false }: { headless?: boolean }): Promise<AgentRuntimeReconcileResult> {
     if (headless !== Boolean(this.input.headless) || this.closing) return 'rebuild'
+    if (this.accountEpoch !== zhishuAccountEpoch()) return 'rebuild'
     const current = agentProviderService.getBinding(this.input.agentId)
     if (!current?.enabled) return this.handle?.claude.state().active ? 'rebuild' : 'invalid'
     const wantPromptSuggestions =

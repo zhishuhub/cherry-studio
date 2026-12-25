@@ -18,6 +18,10 @@ import type { ZhishuUpdateInfo } from '@shared/ipc/schemas/zhishu'
 
 const logger = loggerService.withContext('ZhishuLoginPage')
 
+// Each copied code is tried once, so a used or expired one left on the clipboard does not retry on every focus. Kept
+// outside the page: signing out opens a new page, with the code just used often still on the clipboard.
+const triedCodes = new Set<string>()
+
 /** i18n key for a sign-in failure; '' means show the site's own (already localized) text; null means stay quiet. */
 function loginErrorKey(error: unknown): string | null {
   if (!(error instanceof IpcError)) return 'zhishu.error.unknown'
@@ -53,6 +57,9 @@ const LOGIN_MODES: { mode: LoginMode; icon: typeof LogIn; label: string }[] = [
   { mode: 'password', icon: KeyRound, label: 'zhishu.login.password_mode' }
 ]
 
+/** Shown until the first sign-in on this computer: how to get a login code. */
+const FIRST_LOGIN_STEPS = ['zhishu.login.step1', 'zhishu.login.step2', 'zhishu.login.step3']
+
 /**
  * The only screen before sign-in. One app serves several sites, so before the first sign-in on this computer the
  * app does not know the user's site and offers only the login code: copied on the user's own site (its 工作台 page
@@ -81,8 +88,6 @@ export default function ZhishuLoginPage({ expired = false }: ZhishuLoginPageProp
   const [error, setError] = useState(() => (expired ? t('zhishu.login.expired') : ''))
   // A newer attempt (a code found while the browser sign-in waits) cancels the older one; only it updates the page.
   const attempt = useRef(0)
-  // Each copied code is tried once, so a used or expired one left on the clipboard does not retry on every focus.
-  const triedCodes = useRef(new Set<string>())
   // Updates otherwise need a sign-in; a build that cannot sign in must still learn there is a newer one.
   const [update, setUpdate] = useState<ZhishuUpdateInfo | null>(null)
   useEffect(() => {
@@ -142,15 +147,15 @@ export default function ZhishuLoginPage({ expired = false }: ZhishuLoginPageProp
       setError(t('zhishu.error.missing_login_code'))
       return
     }
-    triedCodes.current.add(code)
+    triedCodes.add(code)
     await runLogin('code', () => loginWithCode(code))
   }
 
   // The website's 「复制登录码」 then opening (or switching back to) the app signs in by itself. A code found
   // while the browser sign-in waits replaces it (main cancels the wait); a sign-in already sending is left alone.
   const signInWithCopiedCode = useEffectEvent((code: string) => {
-    if (!code || triedCodes.current.has(code) || phase === 'code' || phase === 'password') return
-    triedCodes.current.add(code)
+    if (!code || triedCodes.has(code) || phase === 'code' || phase === 'password') return
+    triedCodes.add(code)
     // Kept in the box, so 「登录」 can repeat it after a failure.
     setLoginCode(code)
     void runLogin('code', () => loginWithCode(code))
@@ -216,6 +221,18 @@ export default function ZhishuLoginPage({ expired = false }: ZhishuLoginPageProp
               </div>
             ) : shownMode === 'code' ? (
               <form className="mt-8 flex w-full flex-col gap-3" onSubmit={(event) => void handleCodeLogin(event)}>
+                {!siteKnown && (
+                  <ol className="m-0 mb-2 flex list-none flex-col gap-2 p-0 text-foreground text-sm">
+                    {FIRST_LOGIN_STEPS.map((step, index) => (
+                      <li key={step} className="flex items-start gap-2.5">
+                        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground text-xs">
+                          {index + 1}
+                        </span>
+                        {t(step)}
+                      </li>
+                    ))}
+                  </ol>
+                )}
                 <Input
                   aria-label={t('zhishu.login.code_placeholder')}
                   placeholder={t('zhishu.login.code_placeholder')}
@@ -228,7 +245,10 @@ export default function ZhishuLoginPage({ expired = false }: ZhishuLoginPageProp
                 <Button type="submit" size="lg" className="h-11 w-full rounded-xl" loading={phase === 'code'}>
                   {t('zhishu.login.submit')}
                 </Button>
-                <p className="m-0 text-center text-muted-foreground text-xs">{t('zhishu.login.code_hint')}</p>
+                {siteKnown && (
+                  <p className="m-0 text-center text-muted-foreground text-xs">{t('zhishu.login.code_hint')}</p>
+                )}
+                <p className="m-0 text-center text-muted-foreground text-xs">{t('zhishu.login.code_paste_hint')}</p>
               </form>
             ) : (
               <form className="mt-8 flex w-full flex-col gap-3" onSubmit={(event) => void handlePasswordLogin(event)}>

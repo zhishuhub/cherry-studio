@@ -49,7 +49,7 @@ import { IdleTimeoutController } from '@main/utils/IdleTimeoutController'
 import { resolveAndValidatePath } from '@main/utils/legacyFile'
 import { getDeviceType, getHostname } from '@main/utils/system'
 import { assertZipEntriesWithin } from '@main/utils/zipSafety'
-import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
+import { APP_LATIN_NAME, BACKUP_FILE_PREFIX, isZhishuManaged } from '@shared/data/presets/zhishu'
 import { IpcChannel } from '@shared/IpcChannel'
 import {
   BACKUP_ACTIVE_WRITERS_ERROR_CODE,
@@ -67,6 +67,7 @@ import { hasReportingOwner, markReportingHandled } from '@shared/utils/errorRepo
 
 import type S3Storage from './S3Storage'
 import type WebDav from './WebDav'
+import { removeZhishuLogin } from './zhishu/zhishuBackupLogin'
 
 const logger = loggerService.withContext('BackupManager')
 const DIRECT_BACKUP_VERSION = 7
@@ -296,7 +297,7 @@ class BackupManager {
   }
 
   private createBackupFileName(): string {
-    return `cherry-studio.${dayjs().format('YYYYMMDDHHmmssSSS')}.${getHostname() || 'unknown'}.${getDeviceType() || 'unknown'}.zip`
+    return `${BACKUP_FILE_PREFIX}.${dayjs().format('YYYYMMDDHHmmssSSS')}.${getHostname() || 'unknown'}.${getDeviceType() || 'unknown'}.zip`
   }
 
   private createRemoteCleanupSignal(signal?: AbortSignal): AbortSignal {
@@ -315,7 +316,7 @@ class BackupManager {
 
     try {
       signal?.throwIfAborted()
-      const prefix = 'cherry-studio.'
+      const prefix = `${BACKUP_FILE_PREFIX}.`
       const deviceSuffix = `.${getHostname() || 'unknown'}.${getDeviceType() || 'unknown'}.zip`
       const files = (await listFiles(signal)).filter((file) => {
         if (!file.fileName.startsWith(prefix) || !file.fileName.endsWith(deviceSuffix)) return false
@@ -461,6 +462,10 @@ class BackupManager {
             throw new Error('SQLite database is not inside the Data directory')
           }
           const restoreJournalDataPath = this.toDataRelative(application.getPath('feature.backup.restore.file'))
+          // Homes made anew for every launch of a coding tool, with the account's key for that tool in plain text.
+          const launchHomesDataPath = isZhishuManaged()
+            ? this.toDataRelative(application.getPath('feature.agents.launch_overlays'))
+            : null
 
           if (await fs.pathExists(sourcePath)) {
             const copyOptions: CopyDirOptions = {
@@ -473,6 +478,7 @@ class BackupManager {
                 return (
                   normalizedPath === `${databaseDataPath}-wal` ||
                   normalizedPath === `${databaseDataPath}-shm` ||
+                  (launchHomesDataPath !== null && normalizedPath === launchHomesDataPath) ||
                   (restoreJournalDataPath !== null &&
                     (normalizedPath === restoreJournalDataPath || normalizedPath === `${restoreJournalDataPath}.tmp`))
                 )
@@ -501,6 +507,9 @@ class BackupManager {
               'The SQLite file copied into Data does not match the live database. Please retry the backup.'
             )
           }
+
+          // After the comparison above: only the copy that goes into the archive is changed.
+          if (isZhishuManaged()) removeZhishuLogin(path.join(tempDataDir, databaseDataPath))
 
           dbService.checkpointTruncate()
           const fingerprintAfter = await hashDbFile(liveDatabasePath)

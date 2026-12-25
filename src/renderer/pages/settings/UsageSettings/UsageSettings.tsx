@@ -52,6 +52,7 @@ import {
   getWindowRange,
   GROUP_BY_KEYS,
   GROUP_BY_LABEL_KEYS,
+  isGroupByOffered,
   METRIC_KEYS,
   rangeFromPeriodKey,
   ROLLUP_KEYS,
@@ -226,7 +227,8 @@ function UsageSettings() {
   const [rawUsageScope, setUsageScope] = usePersistCache('settings.usage.scope')
   const usageScope: AiUsageRecordScope = rawUsageScope === 'local-agent' ? 'local-agent' : 'provider'
   const isLocalAgentScope = usageScope === 'local-agent'
-  const [groupBy, setGroupBy] = usePersistCache('settings.usage.group_by')
+  const [storedGroupBy, setGroupBy] = usePersistCache('settings.usage.group_by')
+  const groupBy = isGroupByOffered(storedGroupBy) ? storedGroupBy : 'model'
   const [storedChartMetric, setChartMetric] = usePersistCache('settings.usage.chart_metric')
   // Zhishu Workbench records no estimated cost (list prices are not what the site charges); real spend is on the site.
   const showCost = !isZhishuManaged()
@@ -419,7 +421,7 @@ function UsageSettings() {
   )
   const groupByOptions = useMemo(
     () =>
-      GROUP_BY_KEYS.map((value) => ({
+      GROUP_BY_KEYS.filter(isGroupByOffered).map((value) => ({
         value,
         label: t(GROUP_BY_LABEL_KEYS[value])
       })),

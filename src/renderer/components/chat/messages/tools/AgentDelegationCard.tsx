@@ -7,6 +7,7 @@ import AskUserQuestionComposer from '@renderer/components/composer/variants/AskU
 import { findLatestPendingAskUserQuestionRequest } from '@renderer/components/composer/variants/askUserQuestionComposerRequest'
 import PermissionRequestComposer from '@renderer/components/composer/variants/PermissionRequestComposer'
 import { findNextPendingPermissionRequest } from '@renderer/components/composer/variants/permissionRequestComposerRequest'
+import { ZhishuApprovalFolderContext } from '@renderer/components/composer/variants/zhishuApprovalFolder'
 import { ipcApi } from '@renderer/ipc'
 import type { CherryMessagePart } from '@shared/data/types/message'
 import { CONVERSATION_ROUTES } from '@shared/utils/conversationRoute'
@@ -96,12 +97,14 @@ export function AgentDelegationCard({ output }: { output: unknown }) {
       {data?.delivery.error && <div className="text-error text-xs">{data.delivery.error.message}</div>}
       {question && <AskUserQuestionComposer key={question.approvalId} request={question} onRespond={respond} />}
       {permission && (
-        <PermissionRequestComposer
-          keyboardShortcuts={false}
-          key={permission.approvalId}
-          request={permission}
-          onRespond={respond}
-        />
+        <ZhishuApprovalFolderContext value={data?.workspacePath}>
+          <PermissionRequestComposer
+            keyboardShortcuts={false}
+            key={permission.approvalId}
+            request={permission}
+            onRespond={respond}
+          />
+        </ZhishuApprovalFolderContext>
       )}
       <div className="flex justify-between gap-2">
         <Button

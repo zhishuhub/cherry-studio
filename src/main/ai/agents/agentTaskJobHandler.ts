@@ -28,9 +28,11 @@ import { loggerService } from '@logger'
 import type { JobHandler, JobMissEvent } from '@main/core/job/types'
 import { AGENT_TASK_RUN_COALESCED_REASON } from '@shared/data/api/schemas/agentTaskRuns'
 import type { JobSnapshot } from '@shared/data/api/schemas/jobs'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { publishScheduledTaskResult } from './agentTaskNotification'
 import { type AgentTaskInput, runAgentTask } from './runAgentTask'
+import { catchUpMissedTask, notifyZhishuTaskPaused, skipZhishuRun } from './zhishuAgentTasks'
 
 declare module '@main/core/job/jobRegistry' {
   interface JobRegistry {
@@ -156,12 +158,14 @@ export const agentTaskJobHandler: JobHandler<AgentTaskInput> = {
         reasonCode: AGENT_TASK_RUN_COALESCED_REASON
       }
     }
-    return await runAgentTask(ctx)
+    const skipped = isZhishuManaged() ? await skipZhishuRun(job) : null
+    return skipped ?? (await runAgentTask(ctx))
   },
 
-  /** Records missed fires only; `skip-missed` never runs them. */
+  /** Records missed fires only; `skip-missed` never runs them. The Zhishu build makes some of them up. */
   onMissed(event) {
     recordRunsMissed(event)
+    if (isZhishuManaged()) catchUpMissedTask(event.scheduleId)
   },
 
   async onSettled(event) {
@@ -199,6 +203,7 @@ export const agentTaskJobHandler: JobHandler<AgentTaskInput> = {
       scheduleId,
       window: RECENT_TERMINAL_WINDOW
     })
+    const task = isZhishuManaged() ? jobScheduleService.getById(scheduleId) : null
     try {
       // Pause and mark in one transaction, so no schedule write lands between
       // the pause and its marker. The post-commit timer sync disposes the armed timer (same two-step pattern
@@ -211,6 +216,8 @@ export const agentTaskJobHandler: JobHandler<AgentTaskInput> = {
         })
       })
       application.get('JobManager').syncJobScheduleTimerById(scheduleId)
+      // A manual run of an already paused task ends up here too; that pause is no news.
+      if (task?.enabled) notifyZhishuTaskPaused(task, event.jobId)
     } catch (err) {
       logger.error('Failed to pause schedule after consecutive failures', err as Error, {
         scheduleId

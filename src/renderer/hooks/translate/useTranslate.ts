@@ -28,7 +28,9 @@ import { loggerService } from '@logger'
 import { toast } from '@renderer/services/toast'
 import { formatErrorMessageWithPrefix, isAbortError } from '@renderer/utils/error'
 import { translateText } from '@renderer/utils/translate'
+import { isExplainedTranslateError } from '@renderer/utils/zhishuTranslateError'
 import type { TranslateLangCode } from '@shared/data/preference/preferenceTypes'
+import { ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import type { TranslateLanguage } from '@shared/data/types/translate'
 
 const TRANSLATE_ERROR_KEY_PATTERN = /\btranslate\.error\.[a-zA-Z0-9_.-]+\b/
@@ -153,7 +155,13 @@ export function useTranslate(options?: UseTranslateOptions): UseTranslateResult 
         const errorPrefixI18nKey = opts?.errorPrefixI18nKey ?? 'translate.error.failed'
         loggerService.withContext(opts?.loggerContext ?? 'useTranslate').error('Translation failed', error as Error)
         if (showErrorToast) {
-          toast.error(formatErrorMessageWithPrefix(localizeTranslateError(error, t), t(errorPrefixI18nKey)))
+          const shown = localizeTranslateError(error, t)
+          const title = t(errorPrefixI18nKey)
+          if (isExplainedTranslateError(shown)) {
+            toast.errorFromException(shown, { title, provider: { id: ZHISHU_PROVIDER_ID, name: '' } })
+          } else {
+            toast.error(formatErrorMessageWithPrefix(shown, title))
+          }
         }
         if (opts?.rethrowError) throw error
         return undefined

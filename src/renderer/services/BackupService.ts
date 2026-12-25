@@ -15,6 +15,7 @@ import { popup } from '@renderer/services/popup'
 import { toast } from '@renderer/services/toast'
 import { getBackupErrorTitleKey, getLocalizedBackupErrorMessage } from '@renderer/utils/backup'
 import { uuid } from '@renderer/utils/uuid'
+import { BACKUP_FILE_PREFIX } from '@shared/data/presets/zhishu'
 import type { AutoBackupType } from '@shared/types/backup'
 
 import { notificationService } from './notification'
@@ -61,7 +62,7 @@ const setLocalBackupSyncState = (patch: Partial<RemoteSyncState>) => setBackupSy
 type ManualBackupOptions = { customFileName?: string }
 
 export async function backup(skipBackupFile = false) {
-  const filename = `cherry-studio.${dayjs().format('YYYYMMDDHHmm')}.zip`
+  const filename = `${BACKUP_FILE_PREFIX}.${dayjs().format('YYYYMMDDHHmm')}.zip`
   const selectFolder = await ipcApi.request('file.select_folder', {})
   if (selectFolder) {
     // Use the direct compatibility archive with the selected full or slim resource set.

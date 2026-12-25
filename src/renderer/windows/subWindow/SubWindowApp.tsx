@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 
 import { CodeStyleProvider } from '@renderer/components/CodeStyleProvider'
 import { CommandContextKeyProvider, CommandProvider } from '@renderer/components/command'
@@ -20,6 +20,10 @@ import { useWindowRuntime } from '@renderer/hooks/useWindowRuntime'
 import { registerImageModeChooser } from '@renderer/services/imageExportModeChooser'
 import { SubWindowAppShell } from '@renderer/windows/subWindow/SubWindowAppShell'
 import { WindowFileEditRecovery } from '@renderer/windows/WindowFileEditRecovery'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+
+// Zhishu build only, loaded on demand; the main window mounts its own in ZhishuGate.
+const ZhishuBalanceWatcher = lazy(() => import('@renderer/components/ZhishuBalanceWatcher'))
 
 // Headless behavior leaf inside the providers: the shared window runtime (same route
 // tree as main, so it needs the same window-level side effects). It renders nothing;
@@ -62,6 +66,11 @@ function SubWindowApp(): React.ReactElement {
                     <WindowFileEditRecovery />
                     <DictationShortcutHost />
                     <VoicePlaybackHost />
+                    {isZhishuManaged() && (
+                      <Suspense fallback={null}>
+                        <ZhishuBalanceWatcher />
+                      </Suspense>
+                    )}
                   </TabsProvider>
                 </CommandProvider>
               </CherryPluginUiHostProvider>

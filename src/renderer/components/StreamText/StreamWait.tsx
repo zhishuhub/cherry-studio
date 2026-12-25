@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { streamFrameService } from '@renderer/services/StreamFrameService'
@@ -42,7 +42,7 @@ function rose(ctx: CanvasRenderingContext2D, angle: number, still: boolean) {
   }
 }
 
-export function StreamWait({ label }: { label?: string }) {
+export function StreamWait({ label }: { label?: ReactNode }) {
   const { t } = useTranslation()
   const [visible, setVisible] = useState(false)
   const ref = useRef<HTMLDivElement>(null)

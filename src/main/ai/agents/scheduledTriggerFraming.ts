@@ -8,7 +8,7 @@
 
 import { defangSystemReminderTags } from '@main/ai/untrustedContent'
 import type { AgentTaskRunTrigger } from '@shared/data/api/schemas/agentTaskRuns'
-import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
+import { APP_LATIN_NAME, isZhishuManaged } from '@shared/data/presets/zhishu'
 
 const ON_SCHEDULE_LINE = "Now is the scheduled time. Carry out the user's instruction directly."
 
@@ -17,6 +17,10 @@ const OFF_SCHEDULE_LINES: Partial<Record<AgentTaskRunTrigger, string>> = {
     "The user started this run manually just now, outside its schedule. Carry out the user's instruction for this moment; do not assume it is the scheduled time.",
   'catch-up': `This run starts late: its scheduled time passed while the computer was asleep or ${APP_LATIN_NAME} was not running. Carry out the user's instruction for the current time; do not assume it is the scheduled time.`
 }
+
+/** Nobody can approve anything in a scheduled run, so such steps are blocked; unsaid, the task just looks done. */
+const BLOCKED_STEPS_LINE =
+  'If a step was blocked because nobody could approve it, do not work around it. Say in "summary" that part of the work was not done, and list each blocked step in "report" so the user can open the conversation and ask you to do it there.'
 
 export function frameScheduledTrigger(input: {
   taskName?: string | null
@@ -41,6 +45,7 @@ export function frameScheduledTrigger(input: {
     'When you are done, end the run with a final reply that is only a JSON object with two fields:',
     '- "summary": one sentence for the user, in the language of the user\'s instruction, stating what this run found or produced, such as "Shanghai tomorrow: cloudy, light rain at night, 3–7°C." It appears in the task\'s run history. For a reminder, the summary is the reminder itself. State only the result, not the instruction\'s conditions, whether they were met, or whether the user is told.',
     '- "report": what the Agent in the user\'s conversation should tell the user: the reminder to deliver, the results, or what needs the user\'s attention. Write it as information for that Agent, which relays it to the user. Use null when nothing is worth telling the user this time.',
+    ...(isZhishuManaged() ? [BLOCKED_STEPS_LINE] : []),
     'Write nothing outside the JSON object.'
   )
   return lines.join('\n')

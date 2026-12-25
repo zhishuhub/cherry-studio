@@ -61,8 +61,8 @@ describe('archiving a bound conversation', () => {
     {
       language: 'zh-CN',
       conjunction: '和',
-      single: '这个对话绑定了定时任务%s。保留任务的话，它下次运行时会新建一个对话。',
-      multiple: '这个对话绑定了定时任务%s。保留的任务下次运行时会各自新建一个对话。'
+      single: '这是定时任务%s的结果记录。留着定时任务的话，它下次运行时会新建一份。',
+      multiple: '这是定时任务%s的结果记录。留着的定时任务，下次运行时会各自新建一份。'
     }
   ])('literal task names in $language', ({ language, conjunction, single, multiple }) => {
     const review = 'A & B < review >'

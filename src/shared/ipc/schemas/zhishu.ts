@@ -1,5 +1,6 @@
 import * as z from 'zod'
 
+import { AbsoluteFilePathSchema } from '@shared/types/file'
 import type { SkillSearchResult } from '@shared/types/skill'
 
 import { defineRoute } from '../define'
@@ -17,7 +18,9 @@ const zhishuStatusSchema = z.object({
   site: z.string(),
   /** False until the first sign-in on this computer: `site` is then only a placeholder and is not shown or linked. */
   siteKnown: z.boolean(),
-  userName: z.string()
+  userName: z.string(),
+  /** Signed in, but the spending limit of the account's key is used up: the site refuses every request until it is raised. */
+  spendLimitReached: z.boolean()
 })
 
 const zhishuLoginResultSchema = z.object({
@@ -153,6 +156,14 @@ export type ZhishuCheckin = z.infer<typeof zhishuCheckinSchema>
 /** What the account spent today and this month, formatted by the site; empty when it could not be read. */
 const zhishuSpendSchema = z.object({ today: z.string(), month: z.string() })
 
+/** What came of copying a file to the desktop; `name` is the file name there. */
+const zhishuDesktopCopySchema = z.object({
+  /** `already`: the file is on the desktop itself; `not_file`: a folder or a link. */
+  status: z.enum(['saved', 'already', 'missing', 'not_file']),
+  name: z.string()
+})
+export type ZhishuDesktopCopy = z.infer<typeof zhishuDesktopCopySchema>
+
 const zhishuImageKeySchema = z.object({ apiKey: z.string(), baseUrl: z.string(), model: z.string() })
 
 // `search` and `image` are not CLIs: the keys Zhishu Search and the painting page run on.
@@ -176,6 +187,10 @@ const zhishuToolKeySchema = z.object({
     .object({ opus: z.string(), sonnet: z.string(), haiku: z.string(), fable: z.string(), default: z.string() })
     .optional()
 })
+
+/** Whether the daily backup was turned on, or why the folder can't hold it. */
+const zhishuAutoBackupResultSchema = z.enum(['ok', 'app_data', 'install_dir', 'unwritable'])
+export type ZhishuAutoBackupResult = z.infer<typeof zhishuAutoBackupResultSchema>
 
 const zhishuSkillCatalogSchema = z.object({
   cards: z.array(zhishuSkillCardSchema),
@@ -211,6 +226,8 @@ export const zhishuRequestSchemas = {
   'zhishu.read_login_code': defineRoute({ input: z.void(), output: z.string() }),
   'zhishu.cancel_login': defineRoute({ input: z.void(), output: z.void() }),
   'zhishu.logout': defineRoute({ input: z.void(), output: zhishuStatusSchema }),
+  /** Whether a restart now would interrupt a task, one waiting for the user's approval included. */
+  'zhishu.has_running_tasks': defineRoute({ input: z.void(), output: z.boolean() }),
   'zhishu.check_update': defineRoute({ input: z.void(), output: zhishuUpdateInfoSchema }),
   'zhishu.get_balance': defineRoute({ input: z.void(), output: zhishuBalanceSchema }),
   'zhishu.get_spend': defineRoute({ input: z.void(), output: zhishuSpendSchema }),
@@ -237,14 +254,50 @@ export const zhishuRequestSchemas = {
   'zhishu.get_image_key': defineRoute({ input: z.void(), output: zhishuImageKeySchema }),
   /** The key a code tool's config is written with; cached per tool for a while and until sign-out. */
   'zhishu.get_tool_key': defineRoute({ input: zhishuToolKeyInputSchema, output: zhishuToolKeySchema }),
+  /** Where the daily backup would go if the user does not pick a place; nothing is created yet. */
+  'zhishu.suggest_backup_dir': defineRoute({ input: z.void(), output: z.string() }),
+  /** Creates the folder and backs up into it now and every day. */
+  'zhishu.turn_on_auto_backup': defineRoute({
+    input: z.object({ dir: z.string().min(1) }),
+    output: zhishuAutoBackupResultSchema
+  }),
+  /** Result files in a session's folder that changed in any of these periods (Unix ms), newest first. */
+  'zhishu.list_task_files': defineRoute({
+    input: z.object({
+      sessionId: z.string().min(1),
+      periods: z.array(z.object({ since: z.number(), until: z.number() })).min(1),
+      /** Markdown, plain text and SVG as well. */
+      includeText: z.boolean()
+    }),
+    output: z.array(z.string())
+  }),
+  /** Whether a write to `path` ends up in the task's folder; a link that leads out of it does not. */
+  'zhishu.is_in_task_folder': defineRoute({
+    input: z.object({ path: z.string().min(1), folder: z.string().min(1) }),
+    output: z.boolean()
+  }),
+  /** Copies a file to the desktop under a free name. */
+  'zhishu.save_to_desktop': defineRoute({
+    input: z.object({ path: AbsoluteFilePathSchema }),
+    output: zhishuDesktopCopySchema
+  }),
   /** An uncaught error in a window, sent on to the site's error reports (deduplicated and capped in main). */
   'zhishu.report_error': defineRoute({
     input: z.object({ message: z.string().max(2000), detail: z.string().max(20_000) }),
     output: z.void()
+  }),
+  /** An error the user chose to tell us about, after seeing the text; answers whether the site kept it. */
+  'zhishu.send_user_report': defineRoute({
+    input: z.object({ message: z.string().min(1).max(500), detail: z.string().max(10_000) }),
+    output: z.boolean()
   })
 }
 
 export type ZhishuEventSchemas = {
   /** The site no longer accepts the key (for example it was revoked); windows go back to the login page. */
   'zhishu.signed_out': ZhishuStatus
+  /** The spending limit was used up, or the account works again after the user raised it. */
+  'zhishu.status_changed': ZhishuStatus
+  /** The balance as just read from the site, after a task or by the regular check. */
+  'zhishu.balance_changed': ZhishuBalance
 }

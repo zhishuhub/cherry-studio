@@ -11,6 +11,7 @@ import { openRoute } from '@renderer/services/mainWindowNavigation'
 import { toast } from '@renderer/services/toast'
 import { isDataApiNotFoundError } from '@shared/data/api/errors'
 import type { ConcreteApiPaths } from '@shared/data/api/types'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { isAgentNotFoundError, isAgentSessionNotFoundError } from '@shared/ipc/errors/ai'
 
 import type { ArchiveBatchOutcome, ArchiveItem } from './archive'
@@ -310,7 +311,7 @@ export function useSessionArchiveActions(refresh: () => Promise<unknown>) {
     try {
       // A session is a conversation too, so it gets the same way back as a restored topic.
       await runAction('restore', () => restoreItem(item), {
-        label: t('settings.data.trash.restore.go_to_conversation'),
+        label: t(isZhishuManaged() ? 'zhishu.agent.open_task' : 'settings.data.trash.restore.go_to_conversation'),
         onClick: () => openRoute('/app/agents', { sessionId: item.id })
       })
     } finally {

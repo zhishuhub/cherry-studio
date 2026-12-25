@@ -27,6 +27,7 @@ import {
   AgentSessionWorkspaceSourceSchema
 } from '@shared/data/api/schemas/agentWorkspaces'
 import { triggersEqual, type UpdateJobScheduleDto } from '@shared/data/api/schemas/jobs'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { AgentTaskForm, AgentTaskPatch } from '@shared/ipc/schemas/ai'
 import { KeyedMutex } from '@shared/utils/async'
 
@@ -38,6 +39,7 @@ import {
   deleteRunSession
 } from './agentTaskRunRetentionJobHandler'
 import { convertHeartbeatSchedules, isRetiredHeartbeatPrompt } from './heartbeatConversion'
+import { pauseTasksOfPreviousAccount, prepareZhishuAgentTasks, ZHISHU_ACCOUNT_CHECK_MS } from './zhishuAgentTasks'
 
 const logger = loggerService.withContext('AgentJobsService')
 
@@ -128,6 +130,11 @@ export class AgentJobsService extends BaseService {
       await convertHeartbeatSchedules()
     } catch (error) {
       logger.error('Heartbeat conversion failed; retrying at the next startup', error as Error)
+    }
+
+    if (isZhishuManaged()) {
+      prepareZhishuAgentTasks()
+      this.registerInterval(() => void pauseTasksOfPreviousAccount(), ZHISHU_ACCOUNT_CHECK_MS)
     }
   }
 

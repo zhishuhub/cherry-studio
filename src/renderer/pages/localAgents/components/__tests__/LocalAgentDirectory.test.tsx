@@ -935,7 +935,7 @@ describe('local agent settings navigation', () => {
       } else {
         vi.mocked(popup.confirm).mockResolvedValueOnce(true)
         await user.click(await screen.findByRole('button', { name: '卸载' }))
-        expect(await screen.findByText(/已卸载，配置和聊天历史已保留/)).toBeVisible()
+        expect(await screen.findByText(/已卸载，设置和任务记录还在/)).toBeVisible()
         expect(ipcApi.request).toHaveBeenCalledWith('ai.local_agents.uninstall', {
           presetId: 'claude',
           expectedPath: launcherPath,
@@ -959,7 +959,7 @@ describe('local agent settings navigation', () => {
     } else {
       expect(button).toBeDisabled()
       await userEvent.hover(button.parentElement!)
-      expect(await screen.findByRole('tooltip')).toHaveTextContent('点击右侧开关启用后，即可对话。')
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('打开右边的开关就能用。')
       await userEvent.unhover(button.parentElement!)
     }
     await userEvent.click(button)
@@ -1069,7 +1069,7 @@ describe('local agent settings navigation', () => {
     const toggle = await screen.findByRole('switch', { name: '启用此智能体' })
     await userEvent.click(toggle)
     await waitFor(() => expect(toggle).toBeEnabled())
-    expect(vi.mocked(popup.confirm).mock.calls.at(-1)?.[0].title).toBe(`停用 ${expectedName} 并归档其对话？`)
+    expect(vi.mocked(popup.confirm).mock.calls.at(-1)?.[0].title).toBe(`停用 ${expectedName}，并归档它的任务？`)
     expect(toggle).toBeChecked()
   })
 
@@ -1115,7 +1115,7 @@ describe('local agent settings navigation', () => {
     expect(screen.getByRole('switch', { name: '启用此智能体' })).not.toBeChecked()
     expect(popup.confirm).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: `停用 ${presetId} 并归档其对话？`,
+        title: `停用 ${presetId}，并归档它的任务？`,
         okText: '停用并归档'
       })
     )

@@ -22,11 +22,7 @@ import {
   ZHISHU_PROVIDER_ID,
   ZHISHU_PROVIDER_NAME
 } from '@shared/data/presets/zhishu'
-import {
-  EMPTY_ZHISHU_BALANCE,
-  parseZhishuBalance,
-  parseZhishuTopUpInfo
-} from '@shared/data/presets/zhishuTopUp'
+import { parseZhishuBalance, parseZhishuTopUpInfo } from '@shared/data/presets/zhishuTopUp'
 import { ENDPOINT_TYPE, type EndpointType } from '@shared/data/types/model'
 import type { EndpointConfig, Provider } from '@shared/data/types/provider'
 import { IpcError } from '@shared/ipc/errors/IpcError'
@@ -44,6 +40,9 @@ import type {
   ZhishuTopUpInfo,
   ZhishuUpdateInfo
 } from '@shared/ipc/schemas/zhishu'
+import { ZHISHU_MODEL_BUSY_MESSAGE, ZHISHU_SPEND_LIMIT_MESSAGE } from '@shared/utils/zhishuSiteError'
+
+import { bumpZhishuAccountEpoch, zhishuAccountEpoch } from './zhishuAccountEpoch'
 
 const logger = loggerService.withContext('ZhishuAccountService')
 
@@ -57,6 +56,10 @@ export interface ZhishuRelayGrant {
 const LOGIN_TIMEOUT_MS = 5 * 60 * 1000
 const REQUEST_TIMEOUT_MS = 20_000
 const TOOL_KEY_CACHE_MS = 10 * 60 * 1000
+/** The site counts these questions per network, in the same budget as browser sign-ins, so they must stay few. */
+const LIMIT_RECHECK_MS = 5 * 60 * 1000
+/** Long enough not to stand in the way of topping up; the site may give the gift tomorrow or on another network. */
+const GIFT_REFUSED_MS = 6 * 60 * 60 * 1000
 const SETUP_GIFT_STATUSES = ['pending', 'available', 'claimed', 'expired'] as const
 const NO_CHECKIN: ZhishuCheckin = {
   enabled: false,
@@ -150,6 +153,29 @@ function parseCheckin(data: unknown): ZhishuCheckin {
   }
 }
 
+/** A refusal in the app's own words, shaped so the OpenAI, Claude and Gemini clients all read its message. */
+function refusal(code: 401 | 403, message: string): Response {
+  const error =
+    code === 403
+      ? { type: 'permission_error', status: 'PERMISSION_DENIED', code, message }
+      : { type: 'authentication_error', status: 'UNAUTHENTICATED', code, message }
+  return new Response(JSON.stringify({ type: 'error', error }), {
+    status: code,
+    headers: { 'Content-Type': 'application/json' }
+  })
+}
+
+/** What a refused request answered, for whoever reads the error's details. */
+async function refusalText(response: Response): Promise<string> {
+  const body = await response.text().catch(() => '')
+  try {
+    const reply = JSON.parse(body) as { message?: string; error?: { message?: string } } | null
+    return reply?.error?.message ?? reply?.message ?? ''
+  } catch {
+    return body
+  }
+}
+
 /**
  * The Zhishu account: browser sign-in against the user's site (PKCE + a loopback callback),
  * and the single `zhishu` provider row that stores the account. The row is the source of
@@ -157,7 +183,13 @@ function parseCheckin(data: unknown): ZhishuCheckin {
  */
 export class ZhishuAccountService {
   private pending: PendingLogin | null = null
-  private keyCheck: Promise<unknown> | null = null
+  private keyCheck: Promise<boolean> | null = null
+  /** The site refuses the key only because its spending limit is used up; see `verifyStatus`. */
+  private spendLimitReached = false
+  /** Until then a refused key is taken to be over its limit still, without asking the site why. */
+  private limitKnownUntil = 0
+  /** Until then the gift is not offered: the site would not give it, yet goes on listing it as available. */
+  private giftRefusedUntil = 0
   /** Told after every sign-in and sign-out. */
   onAccountChange?: () => void
   /** Per-tool keys belong to the signed-in account, so sign-in and sign-out drop them. */
@@ -166,12 +198,14 @@ export class ZhishuAccountService {
   getStatus(): ZhishuStatus {
     const provider = this.findProvider()
     const ownSite = this.ownSite(provider)
+    const loggedIn = this.isLoggedIn(provider)
     return {
       managed: isZhishuManaged(),
-      loggedIn: this.isLoggedIn(provider),
+      loggedIn,
       site: ownSite ?? ZHISHU_DEFAULT_SITE,
       siteKnown: ownSite !== null,
-      userName: provider?.settings?.oauthUsername ?? ''
+      userName: provider?.settings?.oauthUsername ?? '',
+      spendLimitReached: loggedIn && this.spendLimitReached
     }
   }
 
@@ -195,39 +229,101 @@ export class ZhishuAccountService {
     return { apiHost, apiKey: providerService.resolveApiKey(ZHISHU_PROVIDER_ID).value }
   }
 
-  /** Status after asking the site whether the key still works; a revoked key signs the user out. */
+  /**
+   * Status after asking the site whether the key still works. A revoked key signs the user out. A key whose spending
+   * limit is used up is refused the same way but keeps the account: signing in again would bring back the same key, and
+   * the chats on this computer must stay readable meanwhile.
+   */
   async verifyStatus(): Promise<ZhishuStatus> {
-    const status = this.getStatus()
-    if (!status.loggedIn) return status
-    const apiHost =
-      this.findProvider()?.endpointConfigs?.[ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS]?.baseUrl ?? status.site
-    let response: Response
-    try {
-      response = await net.fetch(`${apiHost}/v1/models`, {
-        headers: { Authorization: `Bearer ${providerService.resolveApiKey(ZHISHU_PROVIDER_ID).value}` },
-        signal: AbortSignal.timeout(10_000)
-      })
-    } catch {
-      // Offline or the site is down: keep the account, requests will show their own errors.
-      return status
-    }
-    if (response.status !== 401) return status
-    logger.info('Zhishu key was revoked on the site, signing out')
-    const signedOut = this.logout()
-    application.get('IpcApiService').broadcast('zhishu.signed_out', signedOut)
-    return signedOut
+    await this.verifyKey()
+    return this.getStatus()
   }
 
-  /** The provider fetch for the Zhishu row: a 401 from the site may mean the key was revoked, so it is checked. */
+  /** Does the asking for `verifyStatus`. True only when the site has just accepted the key of the account in use. */
+  private async verifyKey(): Promise<boolean> {
+    const access = this.getRelayAccess()
+    if (!access) return false
+    const epoch = zhishuAccountEpoch()
+    let limitReached: boolean
+    try {
+      const response = await net.fetch(`${access.apiHost}/v1/models`, {
+        headers: { Authorization: `Bearer ${access.apiKey}` },
+        // An old answer would let a revoked key pass for a busy model.
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10_000)
+      })
+      // The question below goes to the site of the account in use now, which another account's key must not reach.
+      if (zhishuAccountEpoch() !== epoch) return false
+      if (response.status !== 401) {
+        if (response.ok) this.setSpendLimitReached(false)
+        return response.ok
+      }
+      limitReached = await this.isSpendLimitReached(access.apiKey)
+    } catch (error) {
+      // Offline or the site is down: keep the account, requests will show their own errors.
+      logger.warn('Could not check the Zhishu key', error as Error)
+      return false
+    }
+    // Someone signed in or out while the site was answering: its refusal is not about the account in use now.
+    if (zhishuAccountEpoch() !== epoch) return false
+    if (limitReached) {
+      logger.info('The spending limit of the Zhishu key is used up')
+      this.setSpendLimitReached(true)
+      return false
+    }
+    logger.info('Zhishu key was revoked on the site, signing out')
+    application.get('IpcApiService').broadcast('zhishu.signed_out', this.logout())
+    return false
+  }
+
+  /**
+   * Whether a refused key only used up its spending limit; the site keeps answering this one question for such a key.
+   * Throws when the site gives no answer, so the account is not dropped on a guess.
+   */
+  private async isSpendLimitReached(apiKey: string): Promise<boolean> {
+    if (this.spendLimitReached && Date.now() < this.limitKnownUntil) return true
+    const response = await net.fetch(`${this.getStatus().site}/api/usage/token/`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000)
+    })
+    if (response.status === 429 || response.status >= 500) {
+      throw new Error(`The site did not tell the key's limit: HTTP ${response.status}`)
+    }
+    // 401 and 403: the key or the account itself is no longer good. 404: a site too old to tell.
+    if (!response.ok) return false
+    const { data } = (await response.json()) as { data?: { unlimited_quota?: boolean; total_available?: number } }
+    // A site whose database hiccups answers 200 without data.
+    if (!data) throw new Error("The site did not tell the key's limit")
+    const reached =
+      data.unlimited_quota === false && typeof data.total_available === 'number' && data.total_available <= 0
+    if (reached) this.limitKnownUntil = Date.now() + LIMIT_RECHECK_MS
+    return reached
+  }
+
+  private setSpendLimitReached(reached: boolean): void {
+    if (this.spendLimitReached === reached) return
+    this.spendLimitReached = reached
+    application.get('IpcApiService').broadcast('zhishu.status_changed', this.getStatus())
+  }
+
+  /**
+   * The provider fetch for the Zhishu row: a 401 from the site may mean the key was revoked, so it is checked. When the
+   * key only used up its spending limit, or works and just this model refused, the reply says so: the bare "invalid
+   * key" would send the user to sign in again for nothing.
+   */
   watchFetch(fetchImpl: FetchFunction): FetchFunction {
     return async (input, init) => {
       const response = await fetchImpl(input, init)
-      if (response.status === 401) {
-        // The request may have carried a tool key (painting uses the image key), so drop them too.
-        this.forgetToolKeys()
-        this.reportUnauthorized()
-      }
-      return response
+      if (response.status !== 401) return response
+      // The request may have carried a tool key (painting uses the image key), so drop them too.
+      this.forgetToolKeys()
+      const keyAccepted = await this.checkKey()
+      if (this.getStatus().spendLimitReached) return refusal(403, ZHISHU_SPEND_LIMIT_MESSAGE)
+      if (!keyAccepted) return response
+      const reason = (await refusalText(response)).trim().slice(0, 300)
+      // Still a 401, which no client sends again by itself.
+      return refusal(401, reason ? `${ZHISHU_MODEL_BUSY_MESSAGE}（${reason}）` : ZHISHU_MODEL_BUSY_MESSAGE)
     }
   }
 
@@ -238,15 +334,19 @@ export class ZhishuAccountService {
 
   /**
    * A request was refused with 401. The site can also pass an upstream 401 through, so the key is checked
-   * against the site before signing out; concurrent refusals share one check.
+   * against the site before signing out; concurrent refusals share one check. Never rejects.
+   * @returns whether the site still accepts the key; false also when it could not be asked.
    */
-  private reportUnauthorized(): void {
-    if (this.keyCheck) return
-    this.keyCheck = this.verifyStatus()
-      .catch((error: unknown) => logger.warn('Checking the Zhishu key failed', error as Error))
+  private checkKey(): Promise<boolean> {
+    this.keyCheck ??= this.verifyKey()
+      .catch((error: unknown) => {
+        logger.warn('Checking the Zhishu key failed', error as Error)
+        return false
+      })
       .finally(() => {
         this.keyCheck = null
       })
+    return this.keyCheck
   }
 
   async login(siteInput: string): Promise<ZhishuLoginResult> {
@@ -277,7 +377,19 @@ export class ZhishuAccountService {
     const code = findZhishuLoginCode(codeInput)
     if (!code) throw new IpcError(zhishuErrorCodes.INVALID_LOGIN_CODE, 'Not a login code')
     this.cancelLogin()
-    return this.finishSignIn(ZHISHU_DEFAULT_SITE, '/api/desktop/code-login', { code })
+    const result = await this.finishSignIn(ZHISHU_DEFAULT_SITE, '/api/desktop/code-login', { code })
+    // Not waited for: the user is signed in, and a slow clipboard must not keep the app from opening.
+    void this.clearUsedLoginCode(code)
+    return result
+  }
+
+  /** A used code left on the clipboard would be tried again by the login page after the next sign-out. */
+  private async clearUsedLoginCode(code: string): Promise<void> {
+    try {
+      if (findZhishuLoginCode(await clipboard.readText()) === code) await clipboard.writeText('')
+    } catch (error) {
+      logger.warn('Clearing the used login code failed', error as Error)
+    }
   }
 
   /** The login code the user copied on the website, so the login page can sign in when the app is opened. */
@@ -314,6 +426,7 @@ export class ZhishuAccountService {
     const website = normalizeZhishuSite(result.data?.site ?? '') ?? site
     const apiHost = normalizeZhishuSite(result.data?.base_url ?? '') ?? website
     this.saveAccount(website, apiHost, apiKey, result.data?.user_name ?? '')
+    bumpZhishuAccountEpoch()
     this.onAccountChange?.()
     logger.info('Signed in to Zhishu', { site: website, via: path })
     return { status: this.getStatus(), defaultModel: result.data?.default_model ?? '' }
@@ -327,10 +440,13 @@ export class ZhishuAccountService {
   /** Drops the key and disables the provider; the site address stays for the next sign-in. */
   logout(): ZhishuStatus {
     this.toolKeys.clear()
+    this.spendLimitReached = false
+    this.giftRefusedUntil = 0
     if (this.findProvider()) {
       providerService.replaceApiKeys(ZHISHU_PROVIDER_ID, [])
       providerService.update(ZHISHU_PROVIDER_ID, { isEnabled: false })
     }
+    bumpZhishuAccountEpoch()
     this.onAccountChange?.()
     return this.getStatus()
   }
@@ -392,7 +508,7 @@ export class ZhishuAccountService {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       })
       if (response.status === 401) {
-        this.reportUnauthorized()
+        void this.checkKey()
         return null
       }
       const result = (await response.json()) as InstallerUpdateResponse
@@ -412,27 +528,22 @@ export class ZhishuAccountService {
 
   /**
    * What the account can still spend, its image vouchers and the models paid with them, formatted by the site
-   * (team members see the main account's wallet).
+   * (team members see the main account's wallet). Empty when signed out or the site won't tell; throws when it can't be
+   * reached, so the balance shown stays until it answers.
    */
   async getBalance(): Promise<ZhishuBalance> {
-    const status = this.getStatus()
-    if (!status.loggedIn) return EMPTY_ZHISHU_BALANCE
+    return parseZhishuBalance(await this.readAccount('/api/apps/connect/balance'))
+  }
+
+  /** An account read for display: undefined when signed out, on a site too old for it, or refused by the site. */
+  private async readAccount(path: string): Promise<unknown> {
+    if (!this.getStatus().loggedIn) return undefined
     try {
-      const response = await net.fetch(`${status.site}/api/apps/connect/balance`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${providerService.resolveApiKey(ZHISHU_PROVIDER_ID).value}` },
-        signal: AbortSignal.timeout(10_000)
-      })
-      if (response.status === 401) {
-        this.reportUnauthorized()
-        return EMPTY_ZHISHU_BALANCE
-      }
-      const result = (await response.json()) as { success?: boolean; data?: unknown }
-      if (!result.success) return EMPTY_ZHISHU_BALANCE
-      return parseZhishuBalance(result.data)
+      return await this.requestAccount('POST', path)
     } catch (error) {
-      logger.warn('Reading the Zhishu balance failed', error as Error)
-      return EMPTY_ZHISHU_BALANCE
+      const code = error instanceof IpcError ? error.code : ''
+      if (code === zhishuErrorCodes.UNSUPPORTED || code === zhishuErrorCodes.REJECTED) return undefined
+      throw error
     }
   }
 
@@ -471,7 +582,12 @@ export class ZhishuAccountService {
       data = await this.requestAccount('POST', '/api/apps/connect/relay-grant')
     } catch (error) {
       const code = error instanceof IpcError ? error.code : ''
-      if (code === zhishuErrorCodes.UNSUPPORTED || code === zhishuErrorCodes.REJECTED) return null
+      if (
+        code === zhishuErrorCodes.UNSUPPORTED ||
+        code === zhishuErrorCodes.REJECTED ||
+        code === zhishuErrorCodes.SIGNED_OUT
+      )
+        return null
       throw error
     }
     const reply = (data ?? {}) as { enabled?: boolean; origin?: string; grant?: string; expires_at?: string }
@@ -490,7 +606,8 @@ export class ZhishuAccountService {
 
   /**
    * One call with the account key; returns the reply's `data`. Failures are thrown as error codes the
-   * caller words itself; only the site's own refusal text travels in the message (REJECTED), empty when it gave none.
+   * caller words itself; only the site's own refusal text travels in the message (REJECTED), empty when it gave none,
+   * and a used-up spending limit (SIGNED_OUT), which is no sign-out for the user.
    */
   private async requestAccount(method: 'GET' | 'POST', path: string, body?: Record<string, string>): Promise<unknown> {
     const status = this.getStatus()
@@ -512,7 +629,11 @@ export class ZhishuAccountService {
       logger.warn(`Zhishu account request failed: ${path}`, error as Error)
       throw new IpcError(zhishuErrorCodes.NETWORK, '')
     }
-    if (response.status === 401) this.reportUnauthorized()
+    if (response.status === 401) {
+      await this.checkKey()
+      const message = this.getStatus().spendLimitReached ? ZHISHU_SPEND_LIMIT_MESSAGE : ''
+      throw new IpcError(zhishuErrorCodes.SIGNED_OUT, message)
+    }
     if (response.status === 429) throw new IpcError(zhishuErrorCodes.TOO_MANY_ATTEMPTS, '')
     // An older site without these endpoints answers 404 with a page, not JSON.
     if (response.status === 404) throw new IpcError(zhishuErrorCodes.UNSUPPORTED, '')
@@ -529,11 +650,14 @@ export class ZhishuAccountService {
     if (!result.success) {
       throw new IpcError(zhishuErrorCodes.REJECTED, result.message || result.error?.message || '')
     }
+    // The key works again: the user raised the limit on the site and came back.
+    this.setSpendLimitReached(false)
     return result.data
   }
 
-  /** The site's one-click setup gift for this account; `unavailable` when it can't be read. */
+  /** The site's one-click setup gift for this account; `unavailable` when it can't be read or was just refused. */
   async getSetupGift(): Promise<ZhishuSetupGift> {
+    if (Date.now() < this.giftRefusedUntil) return UNAVAILABLE_SETUP_GIFT
     try {
       return (await this.requestSetupGift('/api/apps/connect/setup-gift')) ?? UNAVAILABLE_SETUP_GIFT
     } catch (error) {
@@ -580,7 +704,7 @@ export class ZhishuAccountService {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     })
     if (response.status === 401) {
-      this.reportUnauthorized()
+      void this.checkKey()
       return null
     }
     const result = (await response.json()) as {
@@ -589,8 +713,9 @@ export class ZhishuAccountService {
       data?: { status?: string; amount_display?: string; deadline?: number }
     }
     if (!result.success) {
-      if (claim) throw new IpcError(zhishuErrorCodes.REJECTED, result.message || 'The site refused the claim')
-      return null
+      if (!claim) return null
+      this.giftRefusedUntil = Date.now() + GIFT_REFUSED_MS
+      throw new IpcError(zhishuErrorCodes.REJECTED, result.message || 'The site refused the claim')
     }
     const giftStatus = SETUP_GIFT_STATUSES.find((value) => value === result.data?.status)
     if (!giftStatus) return null
@@ -623,27 +748,10 @@ export class ZhishuAccountService {
     return true
   }
 
-  /** What the account spent today and this month, formatted by the site. */
+  /** What the account spent today and this month, formatted by the site; blank and failing like `getBalance`. */
   async getSpend(): Promise<ZhishuSpend> {
-    const status = this.getStatus()
-    if (!status.loggedIn) return { today: '', month: '' }
-    try {
-      const response = await net.fetch(`${status.site}/api/apps/connect/spend`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${providerService.resolveApiKey(ZHISHU_PROVIDER_ID).value}` },
-        signal: AbortSignal.timeout(10_000)
-      })
-      if (response.status === 401) {
-        this.reportUnauthorized()
-        return { today: '', month: '' }
-      }
-      const result = (await response.json()) as { success?: boolean; data?: { today?: string; month?: string } }
-      if (!result.success) return { today: '', month: '' }
-      return { today: result.data?.today ?? '', month: result.data?.month ?? '' }
-    } catch (error) {
-      logger.warn('Reading the Zhishu spend failed', error as Error)
-      return { today: '', month: '' }
-    }
+    const reply = ((await this.readAccount('/api/apps/connect/spend')) ?? {}) as { today?: string; month?: string }
+    return { today: reply.today ?? '', month: reply.month ?? '' }
   }
 
   /** A key for the site's image models (the site creates it once and reuses it), asked with the account key. */
@@ -657,14 +765,14 @@ export class ZhishuAccountService {
         headers: { Authorization: `Bearer ${providerService.resolveApiKey(ZHISHU_PROVIDER_ID).value}` },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       })
-      if (response.status === 401) this.reportUnauthorized()
+      if (response.status === 401) await this.checkKey()
       result = await response.json()
     } catch (error) {
       logger.warn('Getting the Zhishu image key failed', error as Error)
       throw new IpcError(zhishuErrorCodes.NETWORK, 'Could not reach the site')
     }
     const apiKey = result.data?.api_key
-    if (!result.success || !apiKey) throw new IpcError(zhishuErrorCodes.REJECTED, result.message || 'The site refused')
+    if (!result.success || !apiKey) throw this.keyRefusal(result.message)
     return { apiKey, baseUrl: result.data?.base_url ?? `${status.site}/v1`, model: result.data?.model ?? '' }
   }
 
@@ -703,16 +811,14 @@ export class ZhishuAccountService {
         body: JSON.stringify({ tool }),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       })
-      if (response.status === 401) this.reportUnauthorized()
+      if (response.status === 401) await this.checkKey()
       result = await response.json()
     } catch (error) {
       logger.warn('Getting the Zhishu tool key failed', error as Error)
       throw new IpcError(zhishuErrorCodes.NETWORK, 'Could not reach the site')
     }
     const data = result.data
-    if (!result.success || !data?.api_key) {
-      throw new IpcError(zhishuErrorCodes.REJECTED, result.message || 'The site refused')
-    }
+    if (!result.success || !data?.api_key) throw this.keyRefusal(result.message)
     return {
       apiKey: data.api_key,
       baseUrl: data.base_url ?? `${status.site}/v1`,
@@ -720,6 +826,12 @@ export class ZhishuAccountService {
       models: data.models ?? [],
       ...(data.roles ? { roles: data.roles } : {})
     }
+  }
+
+  /** Why the site gave no image or tool key; a used-up spending limit is named, the site only calls the key invalid. */
+  private keyRefusal(message?: string): IpcError {
+    const text = this.getStatus().spendLimitReached ? ZHISHU_SPEND_LIMIT_MESSAGE : message || 'The site refused'
+    return new IpcError(zhishuErrorCodes.REJECTED, text)
   }
 
   private findProvider(): Provider | null {
@@ -804,6 +916,8 @@ export class ZhishuAccountService {
     const providerSettings = { oauthUsername: userName, isAuthed: true, notes: website }
     const apiKeys = [{ id: randomUUID(), key: apiKey, isEnabled: true }]
     this.toolKeys.clear()
+    this.spendLimitReached = false
+    this.giftRefusedUntil = 0
     if (this.findProvider()) {
       providerService.update(ZHISHU_PROVIDER_ID, { name: ZHISHU_PROVIDER_NAME, endpointConfigs, providerSettings })
       providerService.replaceApiKeys(ZHISHU_PROVIDER_ID, apiKeys)

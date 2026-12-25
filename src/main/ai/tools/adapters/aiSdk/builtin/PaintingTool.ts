@@ -13,6 +13,7 @@ import { dynamicTool } from 'ai'
 import { artifactService } from '@data/services/ArtifactService'
 import { loggerService } from '@logger'
 import { GENERATE_IMAGE_TOOL_NAME } from '@shared/ai/builtinTools'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { buildGenerateImageToolSchema, type GenerateImageToolInput } from '../../../generateImageTool'
 import {
@@ -24,6 +25,7 @@ import {
   paintingModelOutput,
   type PaintingResult
 } from '../../../painting'
+import { resolveZhishuAttachedImages, ZHISHU_IMAGE_IDS_DESCRIPTION } from '../../../zhishuAttachedImages'
 import { getToolCallContext } from '../context'
 import type { ToolEntry } from '../types'
 
@@ -44,7 +46,10 @@ function recordTopicImages(topicId: string, files: readonly { id: string }[]): v
 }
 
 function buildGenerateImageTool(configuredModel?: ConfiguredPaintingModel) {
-  const inputSchema = buildGenerateImageToolSchema(configuredModel?.support)
+  const inputSchema = buildGenerateImageToolSchema(
+    configuredModel?.support,
+    isZhishuManaged() ? { imageIdsDescription: ZHISHU_IMAGE_IDS_DESCRIPTION } : undefined
+  )
   return dynamicTool({
     title: GENERATE_IMAGE_TITLE,
     description: GENERATE_IMAGE_DESCRIPTION,
@@ -52,6 +57,7 @@ function buildGenerateImageTool(configuredModel?: ConfiguredPaintingModel) {
     execute: async (input, options) => {
       const parsed = inputSchema.parse(input) as GenerateImageToolInput
       const { request } = getToolCallContext(options)
+      parsed.image_ids = await resolveZhishuAttachedImages(parsed.image_ids, request.fileAttachments)
       const output =
         configuredModel === undefined
           ? await generateImageFromPrompt(parsed, request.abortSignal)

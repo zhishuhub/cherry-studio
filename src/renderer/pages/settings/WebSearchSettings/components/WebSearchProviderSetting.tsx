@@ -47,6 +47,7 @@ import type {
   WebSearchProviderOverride,
   WebSearchProviderOverrides
 } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { useWebSearchPersist } from '../hooks/useWebSearchPersist'
 import { useWebSearchProviderCheck } from '../hooks/useWebSearchProviderCheck'
@@ -363,7 +364,7 @@ export const WebSearchProviderSetting: FC<Props> = ({
     <>
       <SettingRow>
         <SettingRowTitle>
-          {t('models.detail.provider')}
+          {t(isZhishuManaged() ? 'zhishu.web_search.using' : 'models.detail.provider')}
           <HelpTooltip content={t(descriptionKey)} />
           {officialWebsite && (
             <SettingHelpLink

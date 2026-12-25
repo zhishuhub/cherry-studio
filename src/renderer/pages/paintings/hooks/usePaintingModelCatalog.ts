@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react'
 
 import { useModels } from '@renderer/hooks/useModel'
 import { getProviderDisplayName, useProviders } from '@renderer/hooks/useProvider'
+import { refreshZhishuImageModels, useZhishuImageModels } from '@renderer/hooks/useZhishuImageModels'
 import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import { createUniqueModelId, type Model, MODEL_CAPABILITY, type UniqueModelId } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
@@ -9,7 +10,7 @@ import type { Provider } from '@shared/data/types/provider'
 import type { PaintingData } from '../model/types/paintingData'
 import type { ModelOption } from '../model/types/paintingModel'
 import { getPaintingModelOptions, loadPaintingModelOptions } from '../model/utils/paintingModelOptions'
-import { refreshZhishuImageModels, useZhishuImageModels, zhishuImageModelOption } from './useZhishuImageModels'
+import { zhishuImageModelOption } from '../utils/zhishuPainting'
 
 export interface PaintingModelCatalogData {
   providers: Provider[]

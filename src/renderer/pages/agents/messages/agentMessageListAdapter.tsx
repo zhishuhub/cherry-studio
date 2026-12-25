@@ -171,6 +171,8 @@ interface AgentMessageListParams {
   openAgentToolFlow?: MessageListActions['openAgentToolFlow']
   openArtifactFile?: MessageListActions['openArtifactFile']
   openDiffReview?: MessageListActions['openDiffReview']
+  /** Off: no line-count bar below the answers; edits can still be reviewed from the steps. */
+  showTurnDiffBars?: boolean
   openBrowserUrl?: MessageListActions['openBrowserUrl']
   openExternalUrl?: MessageListActions['openExternalUrl']
   previewInputFile?: MessageListActions['previewInputFile']
@@ -248,6 +250,7 @@ export function useAgentMessageListProviderValue({
   openAgentToolFlow,
   openArtifactFile,
   openDiffReview,
+  showTurnDiffBars = true,
   previewInputFile,
   openBrowserUrl,
   openExternalUrl,
@@ -596,10 +599,17 @@ export function useAgentMessageListProviderValue({
 
   const turnDiffModel = useMemo(
     () =>
-      normalInteractionsEnabled && openDiffReview
+      normalInteractionsEnabled && openDiffReview && showTurnDiffBars
         ? buildAgentSessionTurnDiffModel(timelineMessages, displayPartsByMessageId, workspacePath)
         : null,
-    [displayPartsByMessageId, normalInteractionsEnabled, openDiffReview, timelineMessages, workspacePath]
+    [
+      displayPartsByMessageId,
+      normalInteractionsEnabled,
+      openDiffReview,
+      showTurnDiffBars,
+      timelineMessages,
+      workspacePath
+    ]
   )
 
   const turnDiffBarCacheRef = useRef(

@@ -5,10 +5,12 @@ import { stripCitationMarkers } from '@main/ai/utils/citationIds'
 import { BaseService, DependsOn, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { t } from '@main/i18n'
 import { extractAgentSessionId, isAgentSessionTopic } from '@shared/ai/agentSessionTopic'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { ConversationNavigationTarget } from '@shared/types/navigation'
 import { CONVERSATION_NOTIFICATION_ACTION_KEY } from '@shared/types/notification'
 
 import { resolveNotificationConversationName } from './notificationActivation'
+import { flashZhishuTaskbar } from './zhishu/zhishuAttention'
 
 const sentenceSegmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' })
 
@@ -69,11 +71,14 @@ export class ConversationNotificationService extends BaseService {
           completedTaskCount && completedTaskCount > 1
             ? t('notification.center.queue_complete', { count: completedTaskCount })
             : fallbackTitle,
-        message: lastSentence
-          ? conversationName === fallbackTitle
-            ? lastSentence
-            : `${conversationName}\n${lastSentence}`
-          : conversationName,
+        // Zhishu switches these popups on by default, and they also show on a locked or shared screen: the answer stays
+        // out of them. The notification center reads it from the target.
+        message:
+          lastSentence && !isZhishuManaged()
+            ? conversationName === fallbackTitle
+              ? lastSentence
+              : `${conversationName}\n${lastSentence}`
+            : conversationName,
         createdAt: completedAt,
         target: { kind: 'conversation', ...target, replyPreview: lastSentence ?? '' }
       },
@@ -100,6 +105,7 @@ export class ConversationNotificationService extends BaseService {
       meta: target,
       source: 'assistant'
     })
+    if (isZhishuManaged()) flashZhishuTaskbar()
   }
 
   private resolveConversationTarget(topicId: string): ConversationNavigationTarget {

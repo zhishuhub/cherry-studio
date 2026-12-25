@@ -1,4 +1,4 @@
-import { Bot, ChevronDown, CircleSlash } from 'lucide-react'
+import { Bot, ChevronDown, CircleSlash, Folder } from 'lucide-react'
 import {
   type ComponentType,
   type FC,
@@ -58,6 +58,7 @@ import type { AgentChannelEntity } from '@shared/data/api/schemas/agentChannels'
 import type { AgentType } from '@shared/data/api/schemas/agents'
 import type { AgentSessionEntity } from '@shared/data/api/schemas/agentSessions'
 import { AGENT_WORKSPACE_TYPE } from '@shared/data/api/schemas/agentWorkspaces'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { ScheduledTaskEntity } from '@shared/data/types/agent'
 import type { AgentTaskForm, AgentTaskPatch } from '@shared/ipc/schemas/ai'
 
@@ -321,7 +322,10 @@ const TaskScheduleControls: FC<{
                 <SelectItem value="weekly">{t('agent.tasks.schedule.weekly')}</SelectItem>
                 <SelectItem value="interval">{t('agent.tasks.schedule.interval')}</SelectItem>
                 <SelectItem value="once">{t('agent.tasks.schedule.once')}</SelectItem>
-                <SelectItem value="cron">{t('agent.tasks.schedule.cron')}</SelectItem>
+                {/* Zhishu build: only for a task that already runs on one, so it can still be edited. */}
+                {(!isZhishuManaged() || value.kind === 'cron') && (
+                  <SelectItem value="cron">{t('agent.tasks.schedule.cron')}</SelectItem>
+                )}
               </SelectGroup>
             </SelectContent>
           </Select>
@@ -587,9 +591,12 @@ export const TaskFormDialog: FC<TaskFormDialogProps> = (props) => {
   const selectedAgent = agents.find((agent) => agent.id === agentId)
   const selectedWorkspace =
     !isSystemWorkspace && workspaceId ? workspaces?.find((workspace) => workspace.id === workspaceId) : undefined
-  const workspaceLabel = isSystemWorkspace
+  // Zhishu build: an unused button says what it is for ("Choose a folder"), and one that cannot be used says how it is.
+  const NoWorkspaceIcon = isZhishuManaged() ? Folder : CircleSlash
+  const noWorkspaceLabel = !isZhishuManaged()
     ? t('agent.session.workspace_selector.no_project')
-    : (selectedWorkspace?.name ?? workspaceId)
+    : t(boundToConversation ? 'agent.session.group.no_workdir' : 'agent.session.workspace_selector.placeholder')
+  const workspaceLabel = isSystemWorkspace ? noWorkspaceLabel : (selectedWorkspace?.name ?? workspaceId)
   const trigger = useMemo(() => formStateToTrigger(schedule), [schedule])
   const unchangedExistingSchedule =
     props.task !== undefined &&
@@ -781,7 +788,7 @@ export const TaskFormDialog: FC<TaskFormDialogProps> = (props) => {
                       disabled={saving || boundToConversation}
                       aria-label={t('agent.session.display.workdir')}>
                       {isSystemWorkspace ? (
-                        <CircleSlash size={14} />
+                        <NoWorkspaceIcon size={14} />
                       ) : (
                         <WorkspaceIcon icon={selectedWorkspace?.icon} size={14} />
                       )}

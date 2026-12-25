@@ -8,7 +8,7 @@ import {
   PaintingGenerateError,
   type PaintingGenerateErrorCode
 } from '@shared/ai/paintingGenerateError'
-import { isZhishuManaged, ZHISHU_PROVIDER_ID, ZHISHU_PROVIDER_NAME } from '@shared/data/presets/zhishu'
+import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 
 // Re-export the presentation-free core (codes, class, create/normalize) so
 // paintings renderer code has a single import for painting errors. The
@@ -57,7 +57,8 @@ export function translatePaintingGenerateError(error: Error): string {
 export function presentPaintingGenerateError(error: unknown) {
   // Out of balance: the toast offers to top up, the popup would not.
   if (isZhishuManaged() && classifyError(serializeToastError(error)).category === 'quota') {
-    toast.errorFromException(error, { provider: { id: ZHISHU_PROVIDER_ID, name: ZHISHU_PROVIDER_NAME } })
+    // No name: the toast would print it on a line of its own.
+    toast.errorFromException(error, { provider: { id: ZHISHU_PROVIDER_ID, name: '' } })
     return
   }
 
@@ -70,6 +71,13 @@ export function presentPaintingGenerateError(error: unknown) {
     } else {
       toast.error(message)
     }
+    return
+  }
+
+  // The dialog shows the raw reply; the toast puts it in plain words and keeps the original behind "View details".
+  if (isZhishuManaged()) {
+    if (normalized instanceof PaintingGenerateError && normalized.code !== 'REMOTE_ERROR') toast.error(message)
+    else toast.errorFromException(normalized)
     return
   }
 

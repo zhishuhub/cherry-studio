@@ -234,11 +234,7 @@ describe('ErrorBlock', () => {
 
     render(<ErrorBlock partId="part-1" error={error} message={message} />)
 
-    expect(
-      screen.getByText(
-        'The provider rejected this request because it exceeds the input or context limit. Shorten the input or start a new chat.'
-      )
-    ).toBeVisible()
+    expect(screen.getByText(enUS['error.diagnosis.context_length'])).toBeVisible()
     expect(screen.getByText(detail, { exact: false })).toBeVisible()
     expect(screen.queryByText(enUS['error.http.400'], { exact: false })).not.toBeInTheDocument()
   })
@@ -1697,12 +1693,12 @@ required service tier.`
     ],
     [
       'zh-CN',
-      '内容被安全系统拦截，请修改后重试',
+      zhCN['error.diagnosis.content'],
       'Response was blocked due to safety_settings (request id: req-26778)'
     ],
     [
       'zh-CN',
-      '内容被安全系统拦截，请修改后重试',
+      zhCN['error.diagnosis.content'],
       'Response was blocked due to safety settings (request id: req-26778)'
     ],
     [
@@ -1720,13 +1716,13 @@ required service tier.`
       'Content blocked by safety system, please modify and retry',
       'Response was blocked due to safety_settings: high risk content'
     ],
-    ['zh-CN', '内容被安全系统拦截，请修改后重试', 'Response was blocked due to safety_settings'],
+    ['zh-CN', zhCN['error.diagnosis.content'], 'Response was blocked due to safety_settings'],
     [
       'en-US',
       'Content blocked by safety system, please modify and retry',
       'Response was blocked due to safety settings'
     ],
-    ['zh-CN', '内容被安全系统拦截，请修改后重试', 'Response was blocked due to safety settings']
+    ['zh-CN', zhCN['error.diagnosis.content'], 'Response was blocked due to safety settings']
   ])(
     'shows a serialized content rejection in %s with title %s: %s',
     async (language, expectedTitle, providerMessage) => {
@@ -1870,7 +1866,7 @@ required service tier.`
       })
     )
     render(<ErrorBlock partId="message-1-part-0" error={error} message={message} />)
-    expect(screen.getByText(/Enable thinking or switch models.*reasoning_off_unsupported/)).toBeVisible()
+    expect(screen.getByText(enUS['error.diagnosis.reasoning_off_unsupported'])).toBeVisible()
     expect(screen.getByText(/this model cannot preserve/)).toBeVisible()
   })
 
@@ -1960,7 +1956,7 @@ required service tier.`
           message={{ ...message, model: { id: 'custom::model', name: 'Model', provider: 'custom' } }}
         />
       )
-      expect(screen.getByText(/turn off “Tool”/i)).toBeVisible()
+      expect(screen.getByText(enUS['error.diagnosis.auto_tool_choice_unsupported'])).toBeVisible()
       expect(screen.getByText(detail, { exact: false })).toBeVisible()
       await userEvent.setup().click(screen.getByRole('button', { name: GO_TO_SETTINGS_LABEL }))
       expect(navigateErrorTarget).toHaveBeenCalledExactlyOnceWith(`/settings/provider?id=${target}`)
@@ -2368,7 +2364,7 @@ required service tier.`
       />
     )
 
-    expect(screen.getByText('Provider request failed (HTTP 400)')).toBeInTheDocument()
+    expect(screen.getByText(enUS['error.diagnosis.bad_request'])).toBeInTheDocument()
     const description = screen.getByText(providerMessage, { exact: false })
     expect(description).toBeInTheDocument()
     expect(description).toHaveTextContent(enUS['error.http.400'])
@@ -2397,7 +2393,7 @@ required service tier.`
       />
     )
 
-    expect(screen.getByText('Provider request failed (HTTP 400)')).toBeInTheDocument()
+    expect(screen.getByText(enUS['error.diagnosis.bad_request'])).toBeInTheDocument()
     expect(screen.getByText(/Illegal API invocation from an unapproved channel/)).toBeInTheDocument()
   })
 
@@ -2506,9 +2502,7 @@ required service tier.`
     )
 
     expect(
-      screen.getByText(
-        'Provider removed-provider no longer exists in this app. Choose a model from another provider in this conversation.'
-      )
+      screen.getByText(enUS['error.diagnosis.provider_unavailable'].replace('{{provider}}', 'removed-provider'))
     ).toBeInTheDocument()
     expect(screen.queryByText('error.diagnosis.stream')).toBeNull()
     fireEvent.click(screen.getByText(GO_TO_SETTINGS_LABEL))
@@ -2605,9 +2599,7 @@ required service tier.`
     )
 
     expect(
-      screen.getByText(
-        'Provider deleted-provider no longer exists in this app. Choose a model from another provider in this conversation.'
-      )
+      screen.getByText(enUS['error.diagnosis.provider_unavailable'].replace('{{provider}}', 'deleted-provider'))
     ).toBeInTheDocument()
     expect(screen.queryByText(enUS['error.diagnosis.stream'])).not.toBeInTheDocument()
     expect(screen.queryByText("Provider with id 'deleted-provider' not found")).not.toBeInTheDocument()
@@ -2646,9 +2638,7 @@ required service tier.`
     )
 
     expect(
-      screen.getByText(
-        'Provider missing-provider no longer exists in this app. Choose a model from another provider in this conversation.'
-      )
+      screen.getByText(enUS['error.diagnosis.provider_unavailable'].replace('{{provider}}', 'missing-provider'))
     ).toBeInTheDocument()
     expect(screen.queryByText(enUS['error.diagnosis.stream'])).not.toBeInTheDocument()
 
@@ -2675,11 +2665,9 @@ required service tier.`
     )
 
     expect(
-      screen.getByText(
-        'Provider common.close no longer exists in this app. Choose a model from another provider in this conversation.'
-      )
+      screen.getByText(enUS['error.diagnosis.provider_unavailable'].replace('{{provider}}', 'common.close'))
     ).toBeInTheDocument()
-    expect(screen.queryByText(/Provider Close no longer exists/)).not.toBeInTheDocument()
+    expect(screen.queryByText(new RegExp(enUS['common.close']))).not.toBeInTheDocument()
 
     rerender(
       <ErrorBlock
@@ -2695,9 +2683,7 @@ required service tier.`
     )
 
     expect(
-      screen.getByText(
-        'Provider OpenAI no longer exists in this app. Choose a model from another provider in this conversation.'
-      )
+      screen.getByText(enUS['error.diagnosis.provider_unavailable'].replace('{{provider}}', 'OpenAI'))
     ).toBeInTheDocument()
   })
 
@@ -2724,9 +2710,7 @@ required service tier.`
     )
 
     expect(
-      screen.getByText(
-        "Provider team's-relay no longer exists in this app. Choose a model from another provider in this conversation."
-      )
+      screen.getByText(enUS['error.diagnosis.provider_unavailable'].replace('{{provider}}', "team's-relay"))
     ).toBeInTheDocument()
     expect(screen.queryByText(enUS['error.diagnosis.stream'])).not.toBeInTheDocument()
 

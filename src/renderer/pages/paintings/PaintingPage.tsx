@@ -6,11 +6,13 @@ import { useCache } from '@data/hooks/useCache'
 import { QuickPanelProvider } from '@renderer/components/QuickPanel'
 import { useIsActiveTab, useTabInputFocus } from '@renderer/hooks/tab'
 import { useModels } from '@renderer/hooks/useModel'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import Artboard from './components/Artboard'
 import PaintingComposer from './components/PaintingComposer'
 import PaintingStrip from './components/PaintingStrip'
 import PaintingTemplateShowcase from './components/PaintingTemplateShowcase'
+import ZhishuPaintingIdeas from './components/ZhishuPaintingIdeas'
 import { usePaintingDraftDefaults } from './hooks/usePaintingDraftDefaults'
 import { usePaintingGenerationSubmit } from './hooks/usePaintingGenerationSubmit'
 import { usePaintingHistory } from './hooks/usePaintingHistory'
@@ -21,6 +23,7 @@ import { usePaintingModelSwitch } from './hooks/usePaintingModelSwitch'
 import { usePaintingProviderOptions } from './hooks/usePaintingProviderOptions'
 import { usePaintingResultSync } from './hooks/usePaintingResultSync'
 import { usePaintingTemplateCatalog } from './hooks/usePaintingTemplateCatalog'
+import { useZhishuPaintingPage } from './hooks/useZhishuPaintingPage'
 import { createDefaultPainting } from './model/paintingPipeline'
 import type { PaintingData } from './model/types/paintingData'
 import { cacheToPaintingGenerationState } from './model/utils/paintingGenerationParams'
@@ -110,6 +113,8 @@ const PaintingPage: FC = () => {
 
   const showTemplateShowcase =
     !currentPainting.persistedAt &&
+    // Only a Zhishu draft that edits a finished picture starts with one.
+    !currentPainting.inputFiles?.length &&
     currentPainting.files.length === 0 &&
     !submitting &&
     !generating &&
@@ -162,6 +167,21 @@ const PaintingPage: FC = () => {
   }, [isActiveTab])
   useTabInputFocus(focusPrompt)
 
+  const zhishu = useZhishuPaintingPage({
+    painting: composerPainting,
+    outputModel,
+    historyItems: history.items,
+    templates: promptPresets,
+    active: isActiveTab,
+    generating,
+    submitting,
+    dockCollapsed: canCollapsePromptDock && promptDockCollapsed,
+    focusPrompt,
+    submit,
+    saveCurrent: list.saveCurrent,
+    setCurrentPainting
+  })
+
   return (
     <div data-ui="paintings.view" className={paintingClasses.page}>
       <div className={paintingClasses.content} inert={busy} aria-busy={busy}>
@@ -183,7 +203,12 @@ const PaintingPage: FC = () => {
               <div className={paintingClasses.centerPane} data-composer-stage="">
                 <div className={paintingClasses.centerStage}>
                   {!showTemplateShowcase && (
-                    <Artboard painting={composerPainting} isLoading={generating} outputModel={outputModel} />
+                    <Artboard
+                      painting={composerPainting}
+                      isLoading={generating}
+                      outputModel={outputModel}
+                      {...zhishu.artboard}
+                    />
                   )}
                 </div>
                 {showTemplateShowcase && (
@@ -201,15 +226,19 @@ const PaintingPage: FC = () => {
                             paintingId={composerPainting.id}
                             prompt={composerPainting.prompt}
                             templates={promptPresets}
-                            onSelect={(prompt) => patchPainting({ prompt })}
+                            onSelect={(prompt) => void zhishu.pickPrompt(prompt)}
                           />
                         ) : (
                           <Artboard painting={composerPainting} isLoading={false} outputModel={outputModel} />
                         )}
 
-                        <p className="text-muted-foreground mt-[clamp(4px,2cqh,10px)] max-w-lg shrink-0 px-4 pb-1 text-center text-xs leading-5">
-                          {t('paintings.showcase.caption')}
-                        </p>
+                        {isZhishuManaged() ? (
+                          <ZhishuPaintingIdeas onPick={(idea) => void zhishu.pickIdea(idea)} />
+                        ) : (
+                          <p className="text-muted-foreground mt-[clamp(4px,2cqh,10px)] max-w-lg shrink-0 px-4 pb-1 text-center text-xs leading-5">
+                            {t('paintings.showcase.caption')}
+                          </p>
+                        )}
                       </div>
                     </div>
                   </section>
@@ -251,6 +280,8 @@ const PaintingPage: FC = () => {
                           provider={modelCatalog.currentProvider}
                           disabled={busy}
                           onFocusTargetChange={handlePromptFocusTargetChange}
+                          materializeRef={zhishu.materializeRef}
+                          photoRequest={zhishu.photoRequest}
                           generating={generating}
                           submitting={submitting}
                           onPromptChange={(prompt) => patchPainting({ prompt })}

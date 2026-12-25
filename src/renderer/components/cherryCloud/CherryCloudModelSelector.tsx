@@ -37,6 +37,7 @@ import {
   useCherryCloudModelSelectorPolicy,
   type CherryCloudOfferFilter
 } from './useCherryCloudModelSelectorData'
+import { useZhishuModelMark } from './zhishuModelMarks'
 
 type WithoutComposition<T> = T extends unknown ? Omit<T, 'composition'> : never
 export type CherryCloudModelSelectorProps = WithoutComposition<ModelSelectorProps> & {
@@ -133,9 +134,10 @@ export function CherryCloudModelSelector(props: CherryCloudModelSelectorProps) {
   }
   const selectAfterSignInRef = useRef(selectAfterSignIn)
   selectAfterSignInRef.current = selectAfterSignIn
+  const getZhishuMark = useZhishuModelMark()
   const presentModel = useCallback(
     (model: Model, modelProvider: Provider) => {
-      const presentation = getModelPresentation(model, modelProvider)
+      const presentation = { ...getModelPresentation(model, modelProvider), ...getZhishuMark(model) }
       // Main refuses conversations on the built-in CherryAI models while signed out, so they act like the sign-in rows.
       if (signedOut && !forUtilityTask && isManagedCherryAiProviderId(model.providerId)) {
         return {
@@ -159,7 +161,7 @@ export function CherryCloudModelSelector(props: CherryCloudModelSelectorProps) {
       }
       return presentation
     },
-    [activePaid, activePlanModelIds, forUtilityTask, getModelPresentation, signedOut, t]
+    [activePaid, activePlanModelIds, forUtilityTask, getModelPresentation, getZhishuMark, signedOut, t]
   )
   const actions = useMemo<ModelSelectorActionItem[]>(() => {
     const lockedRows = {

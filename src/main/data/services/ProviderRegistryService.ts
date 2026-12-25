@@ -72,6 +72,7 @@ import { projectModelParameterSupport } from '@shared/utils/model'
 import { getDataService, registerDataService } from './dataServiceRegistry'
 import { resolveRegistryPaths } from './utils/registryDataPaths'
 import { describeRegistryLoadFailure } from './utils/registryLoadFailure'
+import { withZhishuImageEdit } from './zhishuImageSupport'
 
 const logger = loggerService.withContext('DataApi:ProviderRegistryService')
 const REGISTRY_IDLE_TTL_MS = 30_000
@@ -1479,12 +1480,13 @@ class ProviderRegistryService {
       ? providerModel.imageGeneration
       : (registryOverride?.imageGeneration ?? presetModel?.imageGeneration)
     const preset = this.resolveProviderPreset(context.id, context.presetProviderId)
-    return projectImageGenerationSupport(
+    const projected = projectImageGenerationSupport(
       support ?? null,
       context.endpointConfigs ??
         (preset ? buildPersistedEndpointConfigs(preset.endpointConfigs) : undefined) ??
         undefined
     )
+    return withZhishuImageEdit(providerId, projected)
   }
 }
 

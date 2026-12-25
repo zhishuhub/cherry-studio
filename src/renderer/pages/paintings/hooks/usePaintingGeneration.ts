@@ -6,6 +6,7 @@ import { uuid } from '@renderer/utils/uuid'
 import type { FileEntry } from '@shared/data/types/file'
 
 import { presentPaintingGenerateError } from '../errors/paintingGenerateError'
+import { presentZhishuPaintingFailure } from '../errors/zhishuPaintingFailure'
 import { paintingDataToCreateDto } from '../model/mappers/paintingDataToCreateDto'
 import { paintingDataToUpdateDto } from '../model/mappers/paintingDataToUpdateDto'
 import {
@@ -18,6 +19,7 @@ import type { GenerateInput } from '../model/types/generateInput'
 import type { PaintingData } from '../model/types/paintingData'
 import { type PaintingGenerationState, paintingGenerationStateToCache } from '../model/utils/paintingGenerationParams'
 import { supportsMaskedEditing } from '../utils/paintingMask'
+import { fillZhishuPromptBlanks } from '../utils/zhishuPaintingIdeas'
 import { usePaintingProviderRuntime } from './usePaintingProviderRuntime'
 
 function hasOutput(painting: PaintingData) {
@@ -63,7 +65,7 @@ export function usePaintingGeneration({ painting, model, onPaintingChange }: Use
       // and passed in here; inject them so the pre-generate persist
       // (painting_file_ref role='input') and the pipeline's byte read both see the
       // current draft inputs — nothing was persisted for them during the draft window.
-      const base: PaintingData = { ...painting, inputFiles }
+      const base: PaintingData = { ...painting, prompt: fillZhishuPromptBlanks(painting.prompt), inputFiles }
       const shouldCreate = hasOutput(base) || !base.persistedAt
       const targetPainting: PaintingData = shouldCreate
         ? { ...base, id: uuid(), files: hasOutput(base) ? [] : base.files, requestedSize: undefined }
@@ -139,7 +141,7 @@ export function usePaintingGeneration({ painting, model, onPaintingChange }: Use
         }
         cacheService.set(cacheKey, paintingGenerationStateToCache(failedState))
         applyIfVisible(targetPainting.id, failedState)
-        if (!isCanceled) {
+        if (!isCanceled && !presentZhishuPaintingFailure(targetPainting.id, error)) {
           presentPaintingGenerateError(error)
         }
       } finally {

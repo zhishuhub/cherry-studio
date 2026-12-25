@@ -30,7 +30,7 @@ import useAvatar from '@renderer/hooks/useAvatar'
 import { useCherryCloudSubscribeReminder } from '@renderer/hooks/useCherryCloudPlans'
 import { useZhishuCheckin } from '@renderer/hooks/useZhishuCheckin'
 import { useZhishuUserName } from '@renderer/hooks/useZhishuUserName'
-import { openZhishuAppPage } from '@renderer/services/zhishuAppPage'
+import { openZhishuManual } from '@renderer/services/zhishuAppPage'
 import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { useNotificationCenter } from '../NotificationCenter'
@@ -202,11 +202,11 @@ export function UserAccountMenu({
                 ) : undefined
               }>
               <NavigationModeMenu runAfterClose={runAfterClose} />
-              {/* Zhishu Workbench's help is its app page on the site, not the upstream docs and feedback. */}
+              {/* Zhishu Workbench's help is its manual on the site, not the upstream docs and feedback. */}
               {isZhishuManaged() ? (
                 <DropdownMenuItem
                   className="h-8 min-h-8 gap-2 py-0"
-                  onSelect={() => runAfterClose(openZhishuAppPage, { restoreFocus: true })}>
+                  onSelect={() => runAfterClose(openZhishuManual, { restoreFocus: true })}>
                   <CircleQuestionMark className="size-4 !text-muted-foreground" aria-hidden />
                   <span className="min-w-0 flex-1 truncate text-left">{t('zhishu.help')}</span>
                 </DropdownMenuItem>

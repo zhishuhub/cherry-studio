@@ -20,6 +20,11 @@ export function isZhishuManaged(): boolean {
 export const APP_DISPLAY_NAME = isZhishuManaged() ? '智枢工作台' : 'Cherry Studio'
 /** Product name where only Latin-1 is allowed (HTTP headers) or other software reads it (MCP client info). */
 export const APP_LATIN_NAME = isZhishuManaged() ? 'Zhishu Workbench' : 'Cherry Studio'
+/**
+ * How backup files start, so the user knows whose they are. Clean-up only counts files starting with it; restore takes
+ * any name, so backups made under the upstream name stay where they are and can still be restored.
+ */
+export const BACKUP_FILE_PREFIX = isZhishuManaged() ? '智枢工作台备份' : 'cherry-studio'
 
 /** The built-in assistant's name and avatar in the Zhishu build, both when seeded and when its package is read. */
 export const ZHISHU_ASSISTANT_NAME = { 'en-US': 'Zhishu Assistant', 'zh-CN': '智枢助手' } as const
@@ -48,6 +53,8 @@ export const ZHISHU_KEPT_PROVIDER_IDS: ReadonlySet<string> = new Set([ZHISHU_PRO
 export const ZHISHU_DEFAULT_SITE = 'https://zhishuhub.com' as const
 /** App Square listing of this app on the website: version check and download page. */
 export const ZHISHU_APP_KEY = 'zsgzt262' as const
+/** The user manual, the same path on every site. */
+export const ZHISHU_MANUAL_PATH = '/docs/workbench/' as const
 /** The app's own page, which belongs to no site: names the app where no site should show (headers, OAuth info). */
 export const ZHISHU_REPO_URL = 'https://github.com/zhishuhub/cherry-studio' as const
 /** Where the installers are published; the link for when the app does not know the user's site yet. */
@@ -88,10 +95,10 @@ type SkillText = { name: string; description: string }
  */
 const ZHISHU_BUILTIN_SKILL_TEXT: Record<string, Record<'zh-CN' | 'en-US', SkillText>> = {
   'cherry-agent-collaboration': {
-    'zh-CN': { name: '智能体协作', description: '让智能体查看其他会话，把一部分活交给别的智能体并跟进结果。' },
+    'zh-CN': { name: '智能体协作', description: '让智能体查看其他任务，把一部分活交给别的智能体并跟进结果。' },
     'en-US': {
       name: 'Agent teamwork',
-      description: 'Lets the agent read other sessions, hand work to other agents and follow it up.'
+      description: 'Lets the agent read other tasks, hand work to other agents and follow it up.'
     }
   },
   'cherry-agent-management': {
@@ -120,11 +127,11 @@ const ZHISHU_BUILTIN_SKILL_TEXT: Record<string, Record<'zh-CN' | 'en-US', SkillT
   },
   'cherry-computer': {
     'zh-CN': {
-      name: '操作电脑',
+      name: '电脑操作',
       description: '让智能体打开电脑上的软件，查看、输入、点击、截图。需要系统授权，你随时可以叫停。'
     },
     'en-US': {
-      name: 'Computer control',
+      name: 'Computer Use',
       description: 'Lets the agent open apps on this computer and look, type, click and take screenshots.'
     }
   },

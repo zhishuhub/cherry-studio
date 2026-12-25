@@ -245,7 +245,7 @@ describe('AgentProfilePane', () => {
       renderInRightPane(<AgentProfilePane agentId={agent.id} sessionId="session-1" />)
 
       for (const [value, label] of [
-        ['31', 'Sessions'],
+        ['31', 'Tasks'],
         ['18', 'Task runs'],
         ['1.2M', 'Tokens, 7 days']
       ]) {
@@ -311,6 +311,23 @@ describe('AgentProfilePane', () => {
         expect(prefills.requests).toEqual([{ topicId: SESSION_TOPIC, text: 'Remember my habits: ' }])
         expect(dialog.requests).toEqual([{ kind: 'agent', id: agent.id, initialTab: 'tools.knowledge' }])
       })
+    })
+
+    // Under one name the two places used to ask for two different briefings.
+    it('offers the briefing of the scheduled task page in the Zhishu build', async () => {
+      vi.stubGlobal('__ZHISHU_MANAGED__', true)
+      try {
+        renderInRightPane(<AgentProfilePane agentId={agent.id} sessionId="session-1" />)
+        const region = screen.getByRole('region', { name: 'Suggestions' })
+        fireEvent.click(within(region).getByText(i18n.t('zhishu.examples.task.briefing.title')))
+        await waitFor(() =>
+          expect(prefills.requests).toEqual([
+            { topicId: SESSION_TOPIC, text: i18n.t('zhishu.examples.task.briefing.prompt') }
+          ])
+        )
+      } finally {
+        vi.stubGlobal('__ZHISHU_MANAGED__', false)
+      }
     })
 
     it('keeps the suggestions hidden for this Agent after Hide, across remounts', () => {

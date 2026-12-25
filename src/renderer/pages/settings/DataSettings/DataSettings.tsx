@@ -1,5 +1,5 @@
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
-import { BookOpen, CloudUpload, FileText, FolderCog, FolderInput, Import, Server } from 'lucide-react'
+import { BookOpen, CloudUpload, Ellipsis, FileText, FolderCog, FolderInput, Import, Server } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { type FC, lazy, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,6 +14,7 @@ import {
 import type { AppRouter } from '@renderer/types/router'
 
 import { SettingsSubmenu, SettingsSubmenuItem } from '../SettingsSubmenu'
+import { useZhishuDataFold } from '../ZhishuSettings/zhishuDataFold'
 import BasicDataSettings from './BasicDataSettings'
 import { JoplinIcon, NotionIcon, NutstoreIcon, ObsidianIcon, SiyuanIcon } from './DataIntegrationIcons'
 import { DATA_PANEL_KEYS, type DataPanelKey, DEFAULT_DATA_PANEL } from './dataPanels'
@@ -48,6 +49,7 @@ const DataSettings: FC = () => {
   const rawPanel = typeof search.panel === 'string' ? search.panel : undefined
   const panelParam = rawPanel && (DATA_PANEL_KEYS as readonly string[]).includes(rawPanel) ? rawPanel : undefined
   const menu = panelParam ?? DEFAULT_DATA_PANEL
+  const fold = useZhishuDataFold(menu)
 
   const menuItems: DataMenuItem[] = [
     { key: 'data', title: t('settings.data.data.title'), icon: <FolderCog size={16} /> },
@@ -84,7 +86,7 @@ const DataSettings: FC = () => {
   return (
     <RowFlex className="flex-1">
       <SettingsSubmenu label={t('settings.data.title')}>
-        {menuItems.map((item, index) =>
+        {fold.visible(menuItems).map((item, index) =>
           item.isDivider ? (
             <div key={item.key}>
               {index > 0 && <MenuDivider className={settingsSubmenuDividerClassName} />}
@@ -99,6 +101,9 @@ const DataSettings: FC = () => {
               icon={item.icon}
             />
           )
+        )}
+        {fold.folded && (
+          <SettingsSubmenuItem label={t('common.more')} onClick={fold.unfold} icon={<Ellipsis size={16} />} />
         )}
       </SettingsSubmenu>
       <SettingsContentColumn theme={theme}>

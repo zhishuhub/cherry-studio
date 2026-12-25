@@ -59,6 +59,15 @@ describe('topic context menu actions', () => {
     expect(ids()).toContain('topic.save-notes')
   })
 
+  it('says that cleared messages are gone for good in the Zhishu build', () => {
+    vi.stubGlobal('__ZHISHU_MANAGED__', true)
+    const clear = resolveTopicMenuActions(createTopicActionFixture()).find(({ id }) => id === 'topic.clear-messages')
+    expect(clear?.confirm).toMatchObject({
+      title: 'chat.input.clear.title',
+      description: 'chat.input.clear.content'
+    })
+  })
+
   it('keeps recoverable archive separate from permanent deletion', async () => {
     const dispatch = vi.fn()
     const { result, rerender } = renderHook(

@@ -30,6 +30,7 @@ import CopyButton from '@renderer/components/CopyButton'
 import ImageViewer from '@renderer/components/ImageViewer'
 import { useModels } from '@renderer/hooks/useModel'
 import { toast } from '@renderer/services/toast'
+import type { FileMetadata } from '@renderer/types/file'
 
 import { deriveChipLabel } from '../form/sizeLabel'
 import { usePaintingFileDisplayUrl } from '../hooks/usePaintingFileDisplayUrl'
@@ -79,6 +80,8 @@ export interface ArtboardProps {
   isLoading: boolean
   imageCover?: ReactNode
   outputModel?: { providerId: string; model?: string }
+  /** A row under the canvas; gets the picture on display, or undefined while there is none (Zhishu build). */
+  renderFooter?: (shown: { file: FileMetadata; url: string } | undefined) => ReactNode
 }
 
 /**
@@ -265,7 +268,7 @@ const ArtboardToolButton: FC<{
   )
 }
 
-const Artboard: FC<ArtboardProps> = ({ painting, isLoading, imageCover, outputModel }) => {
+const Artboard: FC<ArtboardProps> = ({ painting, isLoading, imageCover, outputModel, renderFooter }) => {
   const { t } = useTranslation()
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
   const [imageScale, setImageScale] = useState(DEFAULT_IMAGE_SCALE)
@@ -745,6 +748,9 @@ const Artboard: FC<ArtboardProps> = ({ painting, isLoading, imageCover, outputMo
           </div>
         )}
       </div>
+      {renderFooter?.(
+        !isLoading && currentFile && currentImageUrl ? { file: currentFile, url: currentImageUrl } : undefined
+      )}
     </div>
   )
 }

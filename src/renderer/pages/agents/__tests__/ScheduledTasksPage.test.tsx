@@ -452,6 +452,25 @@ it('follows a running run in its process dialog until it settles', async () => {
   expect(processPolling()).toBe(0)
 })
 
+it.each([
+  [1, 'says what a run costs once there are tasks'],
+  [0, 'leaves that to the examples while there are none']
+])('in the Zhishu build with %i tasks %s', (count) => {
+  vi.stubGlobal('__ZHISHU_MANAGED__', true)
+  state.search = {}
+  state.activeTasks = { tasks: count ? [task()] : [], total: count }
+  try {
+    renderPage(
+      <TabIdContext value="task-tab">
+        <ScheduledTasksPage />
+      </TabIdContext>
+    )
+    expect(screen.queryAllByText(i18next.t('zhishu.tasks.cost_hint'))).toHaveLength(count)
+  } finally {
+    vi.stubGlobal('__ZHISHU_MANAGED__', false)
+  }
+})
+
 function ToggleCommand() {
   const runtime = useCommandRuntime()
   return (

@@ -37,6 +37,7 @@ import { useConversationShellPaneState } from '@renderer/hooks/useConversationSh
 import { EVENT_NAMES, EventEmitter } from '@renderer/services/EventService'
 import type { ResourceListRevealPayload } from '@renderer/services/resourceListRevealEvents'
 import { toast } from '@renderer/services/toast'
+import { takeZhishuSkillExample } from '@renderer/services/zhishuSkillExample'
 import type { AppRouter } from '@renderer/types/router'
 import { buildAgentFileWorkspaceKey } from '@renderer/utils/agentSession'
 import { filterSessionList, hasSessionStatusFilter } from '@renderer/utils/chat/sessionListHelpers'
@@ -50,6 +51,7 @@ import type { ConcreteApiPaths } from '@shared/data/api/paths'
 import type { AgentSessionEntity } from '@shared/data/api/schemas/agentSessions'
 import { AGENT_WORKSPACE_TYPE, type AgentSessionWorkspaceSource } from '@shared/data/api/schemas/agentWorkspaces'
 import type { TopicTabPosition } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { InstalledSkill } from '@shared/data/types/agent'
 import { isCherryIpAvatar } from '@shared/utils/cherryIpAvatar'
 
@@ -59,6 +61,7 @@ import { AgentCreateDialog } from './components/AgentCreateDialog'
 import type { AgentFileNavigationRequest } from './components/AgentRightPane'
 import { AgentTabRuntime } from './components/AgentTabRuntime'
 import { Sessions } from './components/sessions'
+import { ZhishuAutostartPrompt } from './components/ZhishuAutostartPrompt'
 import {
   createFeedbackComposerLaunch,
   FEEDBACK_INTENT_GUARD_TTL_MS,
@@ -814,7 +817,11 @@ const AgentPage = () => {
         })
       ])
       setSkillComposerLaunch(
-        createSkillComposerLaunch(routeSessionId, skill, t('settings.skills.launchDraft', { name: skill.name }))
+        createSkillComposerLaunch(
+          routeSessionId,
+          skill,
+          takeZhishuSkillExample(skill.id) ?? t('settings.skills.launchDraft', { name: skill.name })
+        )
       )
     } catch (err) {
       setSkillComposerLaunch(null)
@@ -1182,6 +1189,7 @@ const AgentPage = () => {
           onOpenChange={setAgentCreateOpen}
           onStartConversation={handleAgentConversationSelect}
         />
+        {isZhishuManaged() && <ZhishuAutostartPrompt />}
       </Container>
     </>
   )

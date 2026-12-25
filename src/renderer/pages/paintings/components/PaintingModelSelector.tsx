@@ -4,27 +4,18 @@ import type { FC } from 'react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import {
-  Avatar,
-  AvatarFallback,
-  Button,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@cherrystudio/ui'
+import { Avatar, AvatarFallback, Button } from '@cherrystudio/ui'
 import { useIcon } from '@cherrystudio/ui/icons'
 import { cn } from '@cherrystudio/ui/lib/utils'
 import { CherryCloudModelSelector as ModelSelector } from '@renderer/components/cherryCloud/CherryCloudModelSelector'
 import { getProviderDisplayName, type ModelSelectorFilter } from '@renderer/components/ModelSelector'
+import { ZhishuImageModelSelect } from '@renderer/components/ZhishuImageModelSelect'
 import { useModels } from '@renderer/hooks/useModel'
 import { useProviders } from '@renderer/hooks/useProvider'
 import { getModelLogoRef } from '@renderer/utils/model'
 import { isZhishuManaged, ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import { createUniqueModelId, parseUniqueModelId } from '@shared/data/types/model'
 
-import { useZhishuImageModels } from '../hooks/useZhishuImageModels'
 import type { PaintingData } from '../model/types/paintingData'
 import { supportsImageGenerationEndpoint } from '../model/utils/paintingModelOptions'
 import PaintingSectionTitle from './PaintingSectionTitle'
@@ -42,11 +33,6 @@ interface PaintingModelSelectorProps {
 /** The Zhishu build paints only the site's image group, so it picks from that list (see `useZhishuImageModels`). */
 const ZhishuPaintingModelSelector: FC<PaintingModelSelectorProps> = ({ className, painting, onSelect, hideTitle }) => {
   const { t } = useTranslation()
-  const { image, failed, retry } = useZhishuImageModels()
-  const models = image?.models ?? []
-  // A saved model the group no longer has stays visible instead of leaving the select blank.
-  const options = painting.model && !models.includes(painting.model) ? [painting.model, ...models] : models
-  const triggerClassName = cn('h-auto w-full rounded-[8px] border-border-subtle px-2.5 py-1.5 text-xs', className)
 
   return (
     <div className={hideTitle ? 'contents' : undefined}>
@@ -55,26 +41,13 @@ const ZhishuPaintingModelSelector: FC<PaintingModelSelectorProps> = ({ className
           <span className="min-w-0 truncate">{t('paintings.model')}</span>
         </PaintingSectionTitle>
       )}
-      {failed && !image ? (
-        <Button variant="secondary" size="sm" className={cn(triggerClassName, 'justify-start')} onClick={retry}>
-          <span className="truncate text-muted-foreground">{t('zhishu.paintings.models_failed')}</span>
-        </Button>
-      ) : (
-        <Select
-          value={painting.model || undefined}
-          onValueChange={(modelId) => onSelect({ providerId: ZHISHU_PROVIDER_ID, modelId })}>
-          <SelectTrigger size="sm" aria-label={t('paintings.model')} className={triggerClassName}>
-            <SelectValue placeholder={t('paintings.select_model')} />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((model) => (
-              <SelectItem key={model} value={model}>
-                {model}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
+      <ZhishuImageModelSelect
+        value={painting.model || undefined}
+        onChange={(modelId) => onSelect({ providerId: ZHISHU_PROVIDER_ID, modelId })}
+        ariaLabel={t('paintings.model')}
+        placeholder={t('paintings.select_model')}
+        className={cn('h-auto w-full rounded-[8px] border-border-subtle px-2.5 py-1.5 text-xs', className)}
+      />
     </div>
   )
 }

@@ -1,3 +1,6 @@
+﻿; Zhishu Workbench installer checks. Kept as UTF-8 with a BOM: without it makensis reads the Chinese text in the
+; build machine's code page.
+
 ;Inspired by:
 ; https://gist.github.com/bogdibota/062919938e1ed388b3db5ea31f52955c
 ; https://stackoverflow.com/questions/34177547/detect-if-visual-c-redistributable-for-visual-studio-2013-is-installed
@@ -110,15 +113,16 @@
   ; Check architecture compatibility first
   Call checkArchitectureCompatibility
   ${If} $0 != "1"
-    StrCpy $4 "https://zhishuhub.com/apps/zsgzt262"
+    ${If} $1 == "x86"
+      MessageBox MB_ICONEXCLAMATION "这台电脑装的是 32 位的 Windows，用不了智枢工作台，要换 64 位的系统才行。"
+      Abort
+    ${EndIf}
+    ; No address here: the same installer serves several websites, and only the user knows which one it came from.
     MessageBox MB_ICONEXCLAMATION "\
-      Architecture Mismatch$\r$\n$\r$\n\
-      This installer is not compatible with your system architecture.$\r$\n\
-      Your system: $1$\r$\n\
-      App architecture: $3$\r$\n$\r$\n\
-      Please download the correct version from:$\r$\n\
-      $4"
-    ExecShell "open" "$4"
+      这个安装包和你的电脑对不上，装不了。$\r$\n$\r$\n\
+      你的电脑：$1$\r$\n\
+      这个安装包：$3$\r$\n$\r$\n\
+      请回到你下载它的网站，下载「$1」的版本。"
     Abort
   ${EndIf}
 
@@ -134,14 +138,14 @@
       StrCpy $3 "$TEMP\vc_redist.x64.exe"
     ${EndIf}
 
-    inetc::get /CAPTION " " /BANNER "Downloading Microsoft Visual C++ Redistributable..." \
+    inetc::get /CAPTION " " /BANNER "正在下载运行需要的微软组件，请稍等…" \
       $2 $3 /END
     Pop $0  ; Get download status from inetc::get
     ${If} $0 != "OK"
       MessageBox MB_ICONSTOP|MB_YESNO "\
-        Failed to download Microsoft Visual C++ Redistributable.$\r$\n$\r$\n\
-        Error: $0$\r$\n$\r$\n\
-        Would you like to open the download page in your browser?$\r$\n\
+        运行需要的微软组件（Visual C++）没下载成功，先装不了。$\r$\n$\r$\n\
+        原因：$0$\r$\n$\r$\n\
+        要用浏览器从微软下载它吗？装好后，再打开一次这个安装包就行。$\r$\n\
         $2" IDYES openDownloadUrl IDNO skipDownloadUrl
       openDownloadUrl:
         ExecShell "open" $2
@@ -155,10 +159,9 @@
     Call checkVCRedist
     ${If} $0 != "1"
       MessageBox MB_ICONSTOP|MB_YESNO "\
-        Microsoft Visual C++ Redistributable installation failed.$\r$\n$\r$\n\
-        Would you like to open the download page in your browser?$\r$\n\
-        $2$\r$\n$\r$\n\
-        The installation of ${PRODUCT_NAME} cannot continue." IDYES openInstallUrl IDNO skipInstallUrl
+        运行需要的微软组件（Visual C++）没装上，先装不了。$\r$\n$\r$\n\
+        要用浏览器从微软下载它，自己装一下吗？装好后，再打开一次这个安装包就行。$\r$\n\
+        $2" IDYES openInstallUrl IDNO skipInstallUrl
       openInstallUrl:
         ExecShell "open" $2
       skipInstallUrl:

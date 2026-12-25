@@ -4,6 +4,7 @@ import { BackgroundShellProvider } from '@renderer/components/chat/messages/bloc
 import MessageList from '@renderer/components/chat/messages/MessageList'
 import { MessageListProvider } from '@renderer/components/chat/messages/MessageListProvider'
 import { AskUserQuestionOptimisticInputProvider } from '@renderer/components/chat/messages/tools/agent/AskUserQuestionOptimisticContext'
+import { ZhishuListedArtifactsContext } from '@renderer/components/chat/messages/tools/agent/zhishuListedArtifacts'
 import type { MessageListState } from '@renderer/components/chat/messages/types'
 import type {
   MessageListActions,
@@ -25,12 +26,15 @@ import { getAgentAvatarFromConfiguration } from '@renderer/utils/agent'
 import { type MessagePartRows, messagePartsAt } from '@renderer/utils/message/messagePartRows'
 import { buildAgentSessionTopicId } from '@shared/ai/agentSessionTopic'
 import type { AgentSessionHistoryActions } from '@shared/data/api/schemas/agentSessionMessages'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { CherryUIMessage } from '@shared/data/types/message'
 
 import { type NavigateToForkSource, useAgentMessageListProviderValue } from '../messages/agentMessageListAdapter'
 import { AgentPendingAttachments } from '../messages/AgentPendingAttachments'
 import AgentSessionBackgroundTasks from '../messages/AgentSessionBackgroundTasks'
+import { findZhishuTaskTurn } from '../zhishuTaskTurn'
 import { WorkspaceProvisioningCard } from './WorkspaceProvisioningCard'
+import { ZhishuTaskFiles } from './ZhishuTaskFiles'
 
 type Props = {
   agentId?: string
@@ -148,15 +152,52 @@ const AgentSessionMessages = ({
     }
     return undefined
   }, [messages, partsByMessageId])
+  const sessionFolder = workspacePath ?? (session ? (session.environment?.path ?? session.workspace?.path) : undefined)
+  const sessionFolderType = session?.workspace?.type
+  const liveMessageIds = streamingLayers?.liveMessageIds
+  const zhishuTurn = useMemo(
+    () =>
+      isZhishuManaged() && sessionFolderType && backgroundTaskAnchorMessageId
+        ? findZhishuTaskTurn({
+            messages,
+            rows: partsByMessageId,
+            anchorId: backgroundTaskAnchorMessageId,
+            liveMessageIds
+          })
+        : null,
+    [backgroundTaskAnchorMessageId, liveMessageIds, messages, partsByMessageId, sessionFolderType]
+  )
+  const isCodingTool = activeAgent?.type === 'local'
+  // Zhishu build: added and removed lines mean something to people who use a coding tool; elsewhere the block of
+  // finished files is enough.
+  const showFileChanges = !isZhishuManaged() || !activeAgent || isCodingTool
+  const listedArtifacts = useMemo(
+    () => ({ callIds: zhishuTurn?.reportedCallIds, replacesFileChanges: !showFileChanges }),
+    [showFileChanges, zhishuTurn]
+  )
   const messageTail = useMemo(
     () =>
       backgroundTaskAnchorMessageId
         ? {
             messageId: backgroundTaskAnchorMessageId,
-            content: <AgentSessionBackgroundTasks sessionId={sessionId} />
+            content: (
+              <>
+                <AgentSessionBackgroundTasks sessionId={sessionId} />
+                {zhishuTurn && (
+                  <ZhishuTaskFiles
+                    key={`${sessionId}:${zhishuTurn.anchorId}`}
+                    sessionId={sessionId}
+                    turn={zhishuTurn}
+                    folder={sessionFolder}
+                    isAppFolder={sessionFolderType === 'system'}
+                    isCodingTool={isCodingTool}
+                  />
+                )}
+              </>
+            )
           }
         : undefined,
-    [backgroundTaskAnchorMessageId, sessionId]
+    [backgroundTaskAnchorMessageId, isCodingTool, sessionFolder, sessionFolderType, sessionId, zhishuTurn]
   )
 
   const derivedTopic = useMemo<Topic>(
@@ -224,6 +265,7 @@ const AgentSessionMessages = ({
     openAgentToolFlow,
     openArtifactFile,
     openDiffReview,
+    showTurnDiffBars: showFileChanges,
     openBrowserUrl,
     openExternalUrl,
     openDiagnosticReport,
@@ -239,7 +281,7 @@ const AgentSessionMessages = ({
     navigateToForkSource,
     scrollToBottomOnSend: true,
     messageNavigation,
-    workspacePath: workspacePath ?? (session ? (session.environment?.path ?? session.workspace?.path) : undefined),
+    workspacePath: sessionFolder,
     messageTail,
     afterMessages
   })
@@ -253,7 +295,9 @@ const AgentSessionMessages = ({
             messageIds={messageIds}
             rows={partsByMessageId}
             target={target}>
-            <MessageList enableSearch showAiDisclaimer />
+            <ZhishuListedArtifactsContext value={listedArtifacts}>
+              <MessageList enableSearch showAiDisclaimer />
+            </ZhishuListedArtifactsContext>
           </BackgroundShellProvider>
         </MessageListProvider>
       </ProjectionReaderProvider>

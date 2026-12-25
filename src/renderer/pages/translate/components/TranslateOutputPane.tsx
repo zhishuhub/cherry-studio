@@ -10,6 +10,9 @@ import { translation, writing, StreamFollow, StreamText } from '@renderer/compon
 import IconButton from '@renderer/components/translate/IconButton'
 import { toast } from '@renderer/services/toast'
 import { readTextAloud } from '@renderer/services/voice'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+
+import { ZhishuSaveAsWord } from './ZhishuSaveAsWord'
 
 const logger = loggerService.withContext('TranslateOutputPane')
 
@@ -170,6 +173,9 @@ const TranslateOutputPane = ({
           className="ml-1">
           <NotebookPen size={14} />
         </IconButton>
+        {isZhishuManaged() && (
+          <ZhishuSaveAsWord text={translatedContent} disabled={translating || !translatedContent.trim()} />
+        )}
       </div>
     </div>
   )

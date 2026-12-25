@@ -1,6 +1,6 @@
 import { TriangleAlert } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { AgentPageContext } from '@cherrystudio/protocol/domain/agent-session'
@@ -35,6 +35,7 @@ import {
 import PermissionRequestComposer, {
   type PermissionRequestComposerProps
 } from '@renderer/components/composer/variants/PermissionRequestComposer'
+import { ZhishuApprovalFolderContext } from '@renderer/components/composer/variants/zhishuApprovalFolder'
 import { DoctorPopup } from '@renderer/components/doctor'
 import { LocalAgentIcon } from '@renderer/components/icons/LocalAgentIcon'
 import { ResourceEditDialogEventHost } from '@renderer/components/resourceCatalog/dialogs/ResourceEditDialogEventHost'
@@ -67,6 +68,7 @@ import { BROWSER_TOOL_GROUP } from '@shared/ai/browserTools'
 import { BUILTIN_AGENT_ROLE } from '@shared/ai/builtinAgent'
 import { getLocalRuntimeCapabilities, isAcpLocalAgentProtocol } from '@shared/ai/localAgent'
 import { type AgentSessionEntity, getSessionWorkingDirectory } from '@shared/data/api/schemas/agentSessions'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { CherryMessagePart, CherryUIMessage } from '@shared/data/types/message'
 import type { Model } from '@shared/data/types/model'
 
@@ -94,6 +96,10 @@ import {
   useAgentChatRuntimeState
 } from './useAgentChatRuntimeState'
 import type { AgentConversationBootstrap } from './useAgentConversationBootstrap'
+
+// Zhishu build only, loaded on demand.
+const ZhishuAgentExamples = lazy(() => import('@renderer/components/ZhishuAgentExamples'))
+const ZhishuBalanceChip = lazy(() => import('@renderer/components/ZhishuBalanceChip'))
 
 const EMPTY_MESSAGES: CherryUIMessage[] = []
 const EMPTY_PARTS: Record<string, CherryMessagePart[]> = {}
@@ -699,6 +705,13 @@ const AgentChat = ({
             </div>
           ) : undefined
         }
+        tools={
+          isZhishuManaged() ? (
+            <Suspense fallback={null}>
+              <ZhishuBalanceChip />
+            </Suspense>
+          ) : undefined
+        }
         showSidebarControls={showResourceListControls}
         sidebarOpen={sidebarOpen}
         onSidebarToggle={onSidebarToggle}
@@ -1015,7 +1028,7 @@ const AgentChatSessionCenter = ({
               variant="outline"
               className="pointer-events-auto"
               onClick={() => onStartNewTaskConversation?.(agentId)}>
-              {t('chat.add.topic.title')}
+              {t(isZhishuManaged() ? 'agent.session.new' : 'chat.add.topic.title')}
             </Button>
           )}
         </div>
@@ -1129,15 +1142,28 @@ const AgentChatSessionCenter = ({
                 : undefined
             }
             profileName={activeAgent?.name}
-            title={homeWelcomeText ?? ''}
-          />
+            title={homeWelcomeText ?? ''}>
+            {isZhishuManaged() && activeAgent?.configuration?.builtin_role === BUILTIN_AGENT_ROLE.ASSISTANT && (
+              <Suspense fallback={null}>
+                <ZhishuAgentExamples
+                  session={session}
+                  onWorkspaceChange={onWorkspaceChange}
+                  workspaceChanging={workspaceChanging}
+                />
+              </Suspense>
+            )}
+          </ConversationGreeting>
         </div>
       )}
       {messageList}
     </div>
   )
 
-  return <ConversationStageCenter placement="docked" main={main} composer={composer} />
+  return (
+    <ZhishuApprovalFolderContext value={workspacePath}>
+      <ConversationStageCenter placement="docked" main={main} composer={composer} />
+    </ZhishuApprovalFolderContext>
+  )
 }
 
 function AgentConversationShell({

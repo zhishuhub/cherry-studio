@@ -5,6 +5,7 @@ import { isUniqueModelId, parseUniqueModelId } from '@shared/data/types/model'
 import type { Painting as PaintingRecord } from '@shared/data/types/painting'
 
 import { fileEntryToMetadata } from '../../utils/fileEntryAdapter'
+import { zhishuSavedParams } from '../../utils/zhishuPainting'
 import type { PaintingData } from '../types/paintingData'
 
 const logger = loggerService.withContext('paintings/recordToPaintingData')
@@ -80,7 +81,8 @@ export async function recordToPaintingData(record: PaintingRecord): Promise<Pain
     requestedSize: record.requestedSize,
     inputFiles,
     persistedAt: record.createdAt,
-    model
+    model,
+    ...zhishuSavedParams(record.providerId, record.requestedSize)
   }
 }
 

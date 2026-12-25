@@ -98,7 +98,7 @@ describe('locked conversation workspace', () => {
   it('labels a system workspace as no project without a user-folder opener', () => {
     renderControls({ id: 'system-workspace', type: 'system', name: 'Internal workspace', path: '/internal/system' })
 
-    const noProject = screen.getByRole('button', { name: 'No project' })
+    const noProject = screen.getByRole('button', { name: 'No folder' })
     expect(noProject).toBeDisabled()
     expect(noProject.querySelector('svg.lucide-circle-slash')).toBeInTheDocument()
     expect(noProject.querySelector('svg.lucide-folder')).not.toBeInTheDocument()
@@ -113,7 +113,7 @@ describe('locked conversation workspace', () => {
       type: 'local'
     } as NonNullable<AgentConversationControlsProps['agent']>)
 
-    const noProject = screen.getByRole('button', { name: 'No project' })
+    const noProject = screen.getByRole('button', { name: 'No folder' })
     expect(noProject).toBeDisabled()
     expect(noProject.querySelector('svg.lucide-circle-slash')).toBeInTheDocument()
     expect(noProject.querySelector('svg.lucide-folder')).not.toBeInTheDocument()

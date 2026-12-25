@@ -20,6 +20,6 @@ export const zhishuErrorCodes = {
   REJECTED: 'ZHISHU_REJECTED',
   /** The site has not been updated with this feature yet (the endpoint is missing). */
   UNSUPPORTED: 'ZHISHU_UNSUPPORTED',
-  /** The app is not signed in to the site (any more). */
+  /** The app is not signed in to the site (any more), or the site refuses its key. */
   SIGNED_OUT: 'ZHISHU_SIGNED_OUT'
 } as const

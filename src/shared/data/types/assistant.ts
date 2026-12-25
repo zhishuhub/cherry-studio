@@ -7,6 +7,7 @@
 
 import * as z from 'zod'
 
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { ReasoningEffortOptionSchema } from '@shared/types/aiSdk'
 import { isCherryIpAvatar } from '@shared/utils/cherryIpAvatar'
 
@@ -115,7 +116,8 @@ export const DEFAULT_ASSISTANT_SETTINGS: AssistantSettings = {
   maxToolCalls: 100,
   enableMaxToolCalls: true,
   enableWebSearch: false,
-  enableGenerateImage: false
+  // People expect to just ask for a picture; an account without an image model is not offered the tool.
+  enableGenerateImage: isZhishuManaged()
 }
 
 // ============================================================================

@@ -3,8 +3,6 @@ import useSWR, { mutate } from 'swr'
 import { ipcApi } from '@renderer/ipc'
 import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
-import type { ModelOption } from '../model/types/paintingModel'
-
 /** Same SWR key family as the code tools' site keys, so signing in again drops it too. */
 const ZHISHU_IMAGE_KEY = ['zhishu/tool-key', 'image'] as const
 
@@ -26,14 +24,10 @@ export async function refreshZhishuImageModels(): Promise<ZhishuImageModels> {
   return image
 }
 
-export function zhishuImageModelOption(model: string): ModelOption {
-  return { label: model, value: model, isEnabled: true }
-}
-
 /**
- * The Zhishu build paints with the site's image key on its image group only (main swaps the key in), so the
- * painting models are that group's, not the account's. `image` is undefined outside the Zhishu build and while
- * loading; `failed` says the site could not be asked.
+ * The Zhishu build paints with the site's image key on its image group only (main swaps the key in, for the painting
+ * page and the chat/agent image tool), so the painting models are that group's, not the account's. `image` is
+ * undefined outside the Zhishu build and while loading; `failed` says the site could not be asked.
  */
 export function useZhishuImageModels(): { image?: ZhishuImageModels; failed: boolean; retry: () => void } {
   // A refusal would not change on retry, and the site rate-limits this call.

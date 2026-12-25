@@ -2,8 +2,10 @@ import i18n from '@renderer/i18n/resolver'
 import { openSettingsTab } from '@renderer/services/mainWindowNavigation'
 import { popup } from '@renderer/services/popup'
 import { toast } from '@renderer/services/toast'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { createPaintingGenerateError, presentPaintingGenerateError } from '../errors/paintingGenerateError'
+import { describeZhishuPaintingFailure } from '../errors/zhishuPaintingFailure'
 import type { PaintingGenerationGuardReason } from '../hooks/usePaintingGenerationGuard'
 
 function openProviderSettings(providerId: string) {
@@ -33,7 +35,10 @@ export async function presentPaintingGenerationGuardFeedback(
     return
   }
   if (reason === 'catalog_error') {
-    toast.error(error?.message || i18n.t('paintings.req_error_model'))
+    // Being offline, for one, is worded in English by main; the site's own refusals are shown as they are.
+    const reasonKey = isZhishuManaged() ? describeZhishuPaintingFailure(error?.message, false).reasonKey : undefined
+    const message = reasonKey && reasonKey !== 'zhishu.paintings.failed_unknown' ? i18n.t(reasonKey) : error?.message
+    toast.error(message || i18n.t('paintings.req_error_model'))
     return
   }
   if (reason === 'model_unavailable') {

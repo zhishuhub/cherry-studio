@@ -96,6 +96,29 @@ describe('paintingGenerate', () => {
     expect(sentPayload()).not.toHaveProperty('mask')
   })
 
+  it('sends the painted area for a Zhishu GPT image model that declares edit', async () => {
+    vi.stubGlobal('__ZHISHU_MANAGED__', true)
+    try {
+      prefetchMock.mockResolvedValue({ modes: { generate: { supports: {} }, edit: { supports: {} } } })
+      const input = makeInput({
+        providerId: 'zhishu',
+        model: 'gpt-image-2',
+        inputFiles: [image],
+        maskDataUrl: 'data:image/png;base64,TUFTSw=='
+      })
+      input.provider.id = 'zhishu'
+      await paintingGenerate(input)
+      expect(sentPayload()).toMatchObject({
+        uniqueModelId: 'zhishu::gpt-image-2',
+        mode: 'edit',
+        inputImages: ['data:image/png;base64,AQID'],
+        mask: 'data:image/png;base64,TUFTSw=='
+      })
+    } finally {
+      vi.stubGlobal('__ZHISHU_MANAGED__', false)
+    }
+  })
+
   it('sends generation when the selected model only supports generation', async () => {
     prefetchMock.mockResolvedValue({ modes: { generate: { supports: {} } } })
     await paintingGenerate(makeInput({ mode: 'edit' }))

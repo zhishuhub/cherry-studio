@@ -143,6 +143,7 @@ import {
   isAgentDiffToolPart
 } from '../../diff/agentTurnDiffModel'
 import { useAgentMessageListProviderValue } from '../../messages/agentMessageListAdapter'
+import { useZhishuOverviewStatus } from '../../useZhishuTaskFiles'
 import { AgentBrowserView } from './AgentBrowserView'
 import { useOverviewNavigation } from './AgentOverviewQuickNav'
 import { AgentResourceHeaderControls, AgentResourceHeaderMenu, useResourceTabPrefix } from './AgentResourceHeaderSlot'
@@ -2686,7 +2687,11 @@ function AgentDetailsContent() {
   const { sessionId } = meta
   const actions = useAgentRightPaneActions()
   const details = useAgentSessionDetails()
-  const status = useAgentRightPaneStatus()
+  const status = useZhishuOverviewStatus(
+    useAgentRightPaneStatus(),
+    { sessionId, folder: meta.workspacePath, isCodingTool: meta.runtimeType === 'local' },
+    useAgentRightPaneRuntime().messages
+  )
   const { usage, percentage } = useAgentSessionContextUsage(sessionId, meta.model)
   // Zhishu: the CLI prices sessions at official list rates, not what the site charges.
   const sessionCost = useAgentSessionCost(sessionId)

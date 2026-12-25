@@ -2,6 +2,7 @@ import { t } from 'i18next'
 import { v4 as uuid } from 'uuid'
 
 import { ipcApi } from '@renderer/ipc'
+import { keepSiteAnswer } from '@renderer/utils/zhishuTranslateError'
 import { isTranslateLangCode, type TranslateLangCode } from '@shared/data/preference/preferenceTypes'
 import type { TranslateLanguage } from '@shared/data/types/translate'
 
@@ -94,6 +95,7 @@ export const translateText = async (
         if (error?.name) err.name = error.name
         if (error?.i18nKey) Object.assign(err, { i18nKey: error.i18nKey })
         if (error?.finishReason) Object.assign(err, { finishReason: error.finishReason })
+        keepSiteAnswer(err, error)
         reject(err)
       })
     )

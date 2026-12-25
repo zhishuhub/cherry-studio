@@ -72,6 +72,8 @@ export function formatPlaceholderElapsed(elapsedMs: number, t: Translate): strin
 // Some models on the Zhishu site take 15–70 s before the first word; past this point the placeholder says the
 // model is still working and counts the wait, so a slow start does not look like a hang.
 const ZHISHU_SLOW_START_MS = 10_000
+// Past a minute it also says what the user can do; reasoning can take this long too, so it does not call it slow.
+const ZHISHU_VERY_SLOW_START_MS = 60_000
 
 function ZhishuStreamWait({ status, label }: { status: PlaceholderStatus; label?: string }) {
   const { t } = useTranslation()
@@ -80,11 +82,23 @@ function ZhishuStreamWait({ status, label }: { status: PlaceholderStatus; label?
   const [startedAt] = React.useState(() => new Date().toISOString())
   const waitedMs = usePlaceholderElapsedMs(startedAt)
   // Only while nothing has arrived yet; once the reply starts the usual labels take over.
-  const slowStart = status === 'preparing' && waitedMs >= ZHISHU_SLOW_START_MS
+  if (status !== 'preparing' || waitedMs < ZHISHU_SLOW_START_MS) return <StreamWait label={label} />
 
+  const verySlow = waitedMs >= ZHISHU_VERY_SLOW_START_MS
+  const elapsed = formatPlaceholderElapsed(waitedMs, t)
   return (
     <StreamWait
-      label={slowStart ? t('zhishu.message.slow_start', { elapsed: formatPlaceholderElapsed(waitedMs, t) }) : label}
+      label={
+        // Screen readers read this status out whenever its text changes: they get each stage once, without the count.
+        <>
+          <span aria-hidden="true">
+            {t(verySlow ? 'zhishu.message.very_slow' : 'zhishu.message.slow_start', { elapsed })}
+          </span>
+          <span className="sr-only">
+            {t(verySlow ? 'zhishu.message.very_slow_spoken' : 'zhishu.message.slow_start_spoken')}
+          </span>
+        </>
+      }
     />
   )
 }

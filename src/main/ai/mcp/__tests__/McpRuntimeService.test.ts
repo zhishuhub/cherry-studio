@@ -2390,7 +2390,7 @@ describe('McpRuntimeService.restartServer (issue #16242)', () => {
 
   it.each([
     { language: 'en-US', lastError: 'MCP server configuration changed. The previous connection was invalidated.' },
-    { language: 'zh-CN', lastError: 'MCP 服务器配置已更改，原连接已失效。' }
+    { language: 'zh-CN', lastError: 'MCP 工具的设置改过了，原来的连接已断开。' }
   ] as const)(
     'publishes the $language error and clears authorization when a config change cancels initialization',
     async ({ language, lastError }) => {

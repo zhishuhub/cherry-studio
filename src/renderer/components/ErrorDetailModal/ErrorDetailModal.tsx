@@ -40,6 +40,7 @@ import {
 } from '@renderer/types/error'
 import { formatAiSdkError, formatError, safeToString } from '@renderer/utils/error'
 import type { DiagnosisContext } from '@renderer/utils/errorDiagnosis'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { DoctorNavigateTarget, DoctorSubjectRef } from '@shared/types/doctor'
 import type { DoctorAgentIncident } from '@shared/types/doctorAgent'
 import { parseDataUrl } from '@shared/utils/dataUrl'
@@ -53,6 +54,7 @@ import {
 import { ErrorBasicInformation } from './ErrorBasicInformation'
 import { ErrorDoctorDiagnostics } from './ErrorDoctorDiagnostics'
 import { isDiagnosticReportEligible } from './isDiagnosticReportEligible'
+import { showZhishuErrorDetail } from './ZhishuErrorDetail'
 
 interface ErrorDetailContentProps {
   error?: SerializedError
@@ -486,6 +488,24 @@ const AiSdkError = memo(({ error }: { error: SerializedAiSdkErrorUnion }) => {
   )
 })
 
+const RawErrorDetails = ({ error }: { error?: SerializedError }) => {
+  const { t } = useTranslation()
+
+  if (!error) {
+    return <div>{t('error.unknown')}</div>
+  }
+
+  if (isSerializedAiSdkErrorUnion(error)) {
+    return <AiSdkError error={error} />
+  }
+
+  return (
+    <ErrorDetailList>
+      <BuiltinError error={error} />
+    </ErrorDetailList>
+  )
+}
+
 // --- Main Content Component ---
 
 const ErrorDetailContent: React.FC<ErrorDetailContentInternalProps> = ({
@@ -545,22 +565,6 @@ const ErrorDetailContent: React.FC<ErrorDetailContentInternalProps> = ({
 
   const showDetails = () => {
     setDetailsOpen(true)
-  }
-
-  const renderErrorDetails = (error?: SerializedError) => {
-    if (!error) {
-      return <div>{t('error.unknown')}</div>
-    }
-
-    if (isSerializedAiSdkErrorUnion(error)) {
-      return <AiSdkError error={error} />
-    }
-
-    return (
-      <ErrorDetailList>
-        <BuiltinError error={error} />
-      </ErrorDetailList>
-    )
   }
 
   return (
@@ -641,7 +645,9 @@ const ErrorDetailContent: React.FC<ErrorDetailContentInternalProps> = ({
             <DialogTitle>{t('error.detail')}</DialogTitle>
           </DialogHeader>
           <ErrorDetailContainer>
-            <div className="space-y-4">{renderErrorDetails(error)}</div>
+            <div className="space-y-4">
+              <RawErrorDetails error={error} />
+            </div>
           </ErrorDetailContainer>
           <DialogFooter>
             <Button variant="outline" disabled={!error} onClick={copyErrorDetails}>
@@ -691,6 +697,16 @@ const ErrorDetailDialog = ({ open, resolve, ...props }: ErrorDetailContentProps 
 const ErrorDetailPopup = createPopup<ErrorDetailContentProps, void>(ErrorDetailDialog)
 
 export function showErrorDetailPopup(params: ErrorDetailPopupParams) {
+  if (isZhishuManaged()) {
+    showZhishuErrorDetail({
+      error: params.error,
+      heading: params.localizedErrorMessage,
+      modelId: params.diagnosisContext?.modelId,
+      details: <RawErrorDetails error={params.error} />
+    })
+    return
+  }
+
   const finishHandoff = (action: () => void) => {
     ErrorDetailPopup.hide()
     window.setTimeout(action, POPUP_EXIT_MS)

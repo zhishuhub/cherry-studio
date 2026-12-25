@@ -10,6 +10,7 @@ import { openZhishuRecharge, openZhishuUsageLogs } from '@renderer/services/zhis
 import { cn } from '@renderer/utils/style'
 
 import { ZhishuCheckinPanel } from './ZhishuCheckin'
+import { ZhishuSpendLimitNotice } from './ZhishuSpendLimitNotice'
 
 type ZhishuBalancePanelProps = {
   /** Called before the panel opens the top-up dialog or a website page (a popover closes itself). */
@@ -24,7 +25,7 @@ type ZhishuBalancePanelProps = {
 export function ZhishuBalancePanel({ onAction, className }: ZhishuBalancePanelProps) {
   const { t } = useTranslation()
   const titleId = useId()
-  const { loggedIn, balance, spend, refresh } = useZhishuBalance({ spend: true })
+  const { status, loggedIn, balance, spend, refresh } = useZhishuBalance({ spend: true })
   const { gift, claiming, claim } = useZhishuSetupGift(loggedIn)
   const { checkin } = useZhishuCheckin()
   if (!loggedIn) return null
@@ -35,6 +36,7 @@ export function ZhishuBalancePanel({ onAction, className }: ZhishuBalancePanelPr
   // Vouchers show only on a site that has them on and reports them (0 included).
   const imageCredits = data?.imageCreditsEnabled ? data.imageCredits : null
   const refreshLabel = t('common.refresh')
+  const giftReady = gift?.status === 'available'
 
   return (
     <section aria-labelledby={titleId} className={cn('text-xs', className)}>
@@ -63,7 +65,8 @@ export function ZhishuBalancePanel({ onAction, className }: ZhishuBalancePanelPr
           </span>
         )}
       </div>
-      {data?.low && (
+      {status?.spendLimitReached && <ZhishuSpendLimitNotice className="mt-2" onAction={onAction} />}
+      {data?.low && (teamMember || !giftReady) && (
         <p
           role="status"
           className="mt-2 rounded-md border border-warning-border bg-warning-subtle px-2 py-1.5 text-warning-subtle-foreground">
@@ -87,7 +90,7 @@ export function ZhishuBalancePanel({ onAction, className }: ZhishuBalancePanelPr
           </div>
         </dl>
       )}
-      {gift?.status === 'available' && (
+      {giftReady && (
         <Button size="sm" className="mt-2.5 w-full" loading={claiming} onClick={() => void claim()}>
           {t('zhishu.gift.claim_short', { amount: gift.amountDisplay })}
         </Button>

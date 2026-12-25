@@ -1,8 +1,19 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { frameScheduledTrigger } from '../scheduledTriggerFraming'
 
 describe('frameScheduledTrigger', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  // Such a run otherwise reports as done, and the user never learns which steps are missing.
+  it('asks a Zhishu run to report the steps nobody could approve, in the upstream build it does not', () => {
+    expect(frameScheduledTrigger({ instruction: 'Tidy the folder' })).not.toContain('nobody could approve')
+    vi.stubGlobal('__ZHISHU_MANAGED__', true)
+    const lines = frameScheduledTrigger({ instruction: 'Tidy the folder' }).split('\n')
+    expect(lines.at(-2)).toContain('list each blocked step in "report"')
+    expect(lines.at(-1)).toBe('Write nothing outside the JSON object.')
+  })
+
   it('frames a regular task as a scheduler trigger, not a user message', () => {
     const text = frameScheduledTrigger({ taskName: 'Water', instruction: '  Remind me to drink water  ' })
 

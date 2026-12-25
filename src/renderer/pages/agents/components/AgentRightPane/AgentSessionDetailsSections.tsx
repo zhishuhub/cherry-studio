@@ -36,6 +36,7 @@ import { cn } from '@renderer/utils/style'
 import type { AgentWorkspaceType } from '@shared/data/api/schemas/agentWorkspaces'
 import type { AgentDetailsSectionConfig } from '@shared/data/preference/preferenceTypes'
 import { getDefaultValue } from '@shared/data/preference/preferenceUtils'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { ComputerUseControl } from '@shared/ipc/schemas/computerUse'
 import type { McpEventSubscriptionSummary } from '@shared/types/mcpEvents'
 
@@ -395,22 +396,19 @@ function PlanProgressSection({ status }: { status: AgentRightPaneStatus }) {
 }
 
 function ArtifactsSection({
+  title,
   artifacts,
   onOpenArtifact
 }: {
+  title: string
   artifacts: AgentRightPaneStatus['artifacts']
   onOpenArtifact: (path: string) => void
 }) {
-  const { t } = useTranslation()
   const [showAll, setShowAll] = useState(false)
   const visibleArtifacts = showAll ? artifacts : artifacts.slice(0, PREVIEW_ROW_LIMIT)
 
   return (
-    <OverviewSection
-      id="artifacts"
-      icon={<Package />}
-      title={t('agent.right_pane.info.artifacts')}
-      count={artifacts.length}>
+    <OverviewSection id="artifacts" icon={<Package />} title={title} count={artifacts.length}>
       <ul className="space-y-0.5">
         {visibleArtifacts.map((artifact) => (
           <li key={`${artifact.toolCallId}-${artifact.path}`}>
@@ -498,7 +496,9 @@ export function AgentSessionDetailsSections({
     (task) => !isSubagentRunTask(task) && !isLocalWorkflowRunTask(task) && !isShellRunTask(task)
   )
   const workspaceLabel =
-    workspaceType === 'system' ? t('agent.session.workspace_selector.no_project') : workspaceName || workspacePath
+    workspaceType === 'system'
+      ? t(isZhishuManaged() ? 'zhishu.task_files.here' : 'agent.session.workspace_selector.no_project')
+      : workspaceName || workspacePath
   const activeDesktopRows = desktopControls.filter((row) => row.appId)
   const [preferences, persistSections] = usePreference('agent.details.sections')
   const automationWarning = getAutomationsIndicator(scheduledTasks, mcpWatches) === 'warning'
@@ -510,10 +510,16 @@ export function AgentSessionDetailsSections({
   const defaults = getDefaultValue('agent.details.sections')
   const labels: Record<string, { label: string; icon: ReactNode }> = {
     subscription: { label: t('agent.right_pane.info.subscription_quota'), icon: <ChartPie /> },
-    workspace: { label: t('code.adv.permission_modes.workspace'), icon: <FolderOpen className="size-4" /> },
+    workspace: {
+      label: t(isZhishuManaged() ? 'zhishu.task_files.folder' : 'code.adv.permission_modes.workspace'),
+      icon: <FolderOpen className="size-4" />
+    },
     desktop_control: { label: t('agent.right_pane.info.desktop_control.title'), icon: <Monitor className="size-4" /> },
     mcp_servers: { label: t('agent.right_pane.info.mcp_servers'), icon: <Plug className="size-4" /> },
-    automations: { label: t('agent.right_pane.info.automations'), icon: <Zap className="size-4" /> },
+    automations: {
+      label: t(isZhishuManaged() ? 'chat.profile_pane.tasks.title' : 'agent.right_pane.info.automations'),
+      icon: <Zap className="size-4" />
+    },
     plan: { label: t('agent.right_pane.info.plan'), icon: <ListChecks className="size-4" /> },
     subagents: { label: t('agent.right_pane.info.subagents'), icon: <Bot className="size-4" /> },
     workflows: { label: t('agent.right_pane.info.workflows'), icon: <Workflow className="size-4" /> },
@@ -622,7 +628,7 @@ export function AgentSessionDetailsSections({
           id="automations"
           autoExpand={automationWarning || scheduledTasks.some(({ run }) => Boolean(run))}
           warning={automationWarning}
-          title={t('agent.right_pane.info.automations')}
+          title={labels.automations.label}
           icon={<Zap className="size-4" />}
           badge={getAutomationsSummary(scheduledTasks, mcpWatches, t)}>
           <SessionAutomationsList
@@ -677,7 +683,16 @@ export function AgentSessionDetailsSections({
     ),
     artifacts:
       onOpenArtifact && status.artifacts.length > 0 ? (
-        <ArtifactsSection artifacts={status.artifacts} onOpenArtifact={onOpenArtifact} />
+        <ArtifactsSection
+          // Zhishu build: in a folder of the user's own, other apps may have changed some of these files.
+          title={t(
+            isZhishuManaged() && workspaceType === 'user'
+              ? 'zhishu.task_files.changed_in_task'
+              : 'agent.right_pane.info.artifacts'
+          )}
+          artifacts={status.artifacts}
+          onOpenArtifact={onOpenArtifact}
+        />
       ) : null,
     context: contextUsage
   }

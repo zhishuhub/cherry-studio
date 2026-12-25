@@ -8,6 +8,7 @@ import { WindowType } from '@main/core/window/types'
 import { t } from '@main/i18n'
 import { getFullChromeWindowInfos } from '@main/utils/fullChromeWindows'
 import type { UnifiedPreferenceKeyType } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { NotificationTaskResultSchema, type TaskResultNotificationInput } from '@shared/data/types/notification'
 import type { ConversationNavigationTarget } from '@shared/types/navigation'
 import {
@@ -165,7 +166,8 @@ export class NotificationService extends BaseService {
             interrupted: t('notification.result.interrupted'),
             cancelled: t('notification.result.cancelled')
           }[result.status],
-          message: result.errorSummary ? `${result.name}: ${result.errorSummary}` : result.name,
+          // The raw error means nothing to a Zhishu user; opening the task shows it in plain words.
+          message: result.errorSummary && !isZhishuManaged() ? `${result.name}: ${result.errorSummary}` : result.name,
           createdAt: input.finishedAt,
           target: { ...input.target, result }
         },

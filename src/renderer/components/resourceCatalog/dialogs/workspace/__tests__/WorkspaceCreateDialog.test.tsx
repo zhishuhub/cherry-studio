@@ -50,7 +50,7 @@ it('preserves the Git URL and branch when switching project sources', async () =
   await user.type(screen.getByRole('textbox', urlField), url)
   await user.type(screen.getByRole('textbox', branchField), branch)
 
-  await user.click(screen.getByRole('tab', { name: 'Empty project' }))
+  await user.click(screen.getByRole('tab', { name: 'New empty folder' }))
   expect(screen.queryByRole('textbox', urlField)).not.toBeInTheDocument()
   expect(screen.queryByRole('textbox', branchField)).not.toBeInTheDocument()
   const create = screen.getByRole('button', { name: 'Create' })
@@ -202,7 +202,7 @@ it('restores the failed GitHub task repository after switching sources while rep
   expect(within(await screen.findByRole('tabpanel', githubTab)).getByText('Loading...')).toBeVisible()
   expect(create).toBeDisabled()
 
-  await user.click(screen.getByRole('tab', { name: 'Empty project' }))
+  await user.click(screen.getByRole('tab', { name: 'New empty folder' }))
   expect(screen.queryByRole('tabpanel', githubTab)).not.toBeInTheDocument()
   pendingRepoList.resolve(repoList)
   await waitFor(() => expect(screen.getByText(nameWithOwner)).not.toBeVisible())
@@ -212,7 +212,7 @@ it('restores the failed GitHub task repository after switching sources while rep
   await waitFor(() => expect(create).toBeEnabled())
   const panel = () => within(screen.getByRole('tabpanel', githubTab))
   await user.type(panel().getByRole('textbox'), 'octo')
-  await user.click(screen.getByRole('tab', { name: 'Empty project' }))
+  await user.click(screen.getByRole('tab', { name: 'New empty folder' }))
   expect(create).toBeDisabled()
   await user.click(screen.getByRole('tab', githubTab))
   expect(panel().getByRole('textbox')).toHaveValue('octo')

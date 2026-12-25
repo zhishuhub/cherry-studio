@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Checkbox, ConfirmDialog, ControlRow, Label } from '@cherrystudio/ui'
 import { useQuery } from '@renderer/data/hooks/useDataApi'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 /** Confirms deleting a scheduled task, offering to delete the conversations it bound or reported to. */
 export function TaskDeleteConfirmDialog({
@@ -49,7 +50,11 @@ export function TaskDeleteConfirmDialog({
                   onCheckedChange={(next) => setDeleteConversations(next === true)}
                 />
               }>
-              <Label htmlFor={checkboxId}>{t('agent.tasks.delete.alsoConversations', { count })}</Label>
+              <Label htmlFor={checkboxId}>
+                {t(isZhishuManaged() ? 'zhishu.tasks.archive_results' : 'agent.tasks.delete.alsoConversations', {
+                  count
+                })}
+              </Label>
             </ControlRow>
             {deleteConversations && (
               <p className="pl-6 text-muted-foreground text-xs">{t('agent.tasks.delete.conversationsHint')}</p>

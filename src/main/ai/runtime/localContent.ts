@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { materializeNativeFilePart } from '@main/ai/messages/fileProcessor'
+import { isZhishuUnsupportedImage } from '@main/ai/messages/zhishuBmpImage'
 import { t } from '@main/i18n'
 import type { FileUIPart } from '@shared/data/types/message'
 import { isScheduledRunReportPart, readCherryMeta } from '@shared/data/types/uiParts'
@@ -73,7 +74,8 @@ export async function buildLocalPromptContent(
         : undefined
 
     if (kind) {
-      const supported = kind === 'image' ? capabilities.images : capabilities.audio
+      const supported =
+        kind === 'image' ? capabilities.images && !isZhishuUnsupportedImage(part.mediaType) : capabilities.audio
       if (supported) {
         const inlined = await tryInlineFileContent(part)
         if (inlined) {

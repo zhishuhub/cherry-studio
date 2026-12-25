@@ -4,13 +4,14 @@ import * as z from 'zod'
 import { application } from '@application'
 import { agentSessionService } from '@data/services/AgentSessionService'
 import { type AgentTaskRunRecord, agentTaskRunService } from '@data/services/AgentTaskRunService'
+import { DEFAULT_AGENT_TASK_TIMEOUT_MINUTES } from '@data/services/agentTaskDefaults'
 import { agentTaskService as taskService } from '@data/services/AgentTaskService'
 import { loggerService } from '@logger'
 import { schedulesMcp } from '@main/services/plugins/builtin/schedules/plugin'
 import type { ScheduledTaskEntity } from '@shared/data/api/schemas/agents'
 import { AgentTaskRunStatusSchema } from '@shared/data/api/schemas/agentTaskRuns'
 import { JOB_ERROR_CODES, type TimeTrigger } from '@shared/data/api/schemas/jobs'
-import { APP_LATIN_NAME } from '@shared/data/presets/zhishu'
+import { APP_LATIN_NAME, isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import type { AutonomyToolsContext } from './cherryAutonomyTools'
 
@@ -83,7 +84,7 @@ const CronInputSchema = z.strictObject({
       .min(0)
       .optional()
       .describe(
-        'Timeout in minutes before the task is aborted. Default is 2 on add; omit on update to keep the current timeout. Use 0 for no timeout.'
+        `Timeout in minutes before the task is aborted. Default is ${DEFAULT_AGENT_TASK_TIMEOUT_MINUTES} on add; omit on update to keep the current timeout. Use 0 for no timeout.${isZhishuManaged() ? ' Leave it out unless the user names a limit.' : ''}`
       )
   ),
   reuse_session: z

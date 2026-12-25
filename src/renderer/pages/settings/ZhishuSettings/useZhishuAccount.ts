@@ -8,6 +8,7 @@ import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { ZhishuStatus } from '@shared/ipc/schemas/zhishu'
 
 import {
+  closeZhishuSyncFailure,
   hasPendingZhishuSignIn,
   loginToZhishu,
   loginToZhishuWithCode,
@@ -19,13 +20,16 @@ import {
 
 const STATUS_KEY = 'zhishu/status'
 
-/** The next account must not see this one's balance, vouchers, check-in or team flag while its own load. */
+/** Everything this build caches about the account is keyed `zhishu…`; only the status outlives a sign-out. */
+function isAccountKey(key: unknown): boolean {
+  const name: unknown = Array.isArray(key) ? key[0] : key
+  return typeof name === 'string' && name.startsWith('zhishu') && name !== STATUS_KEY
+}
+
+/** The next account must not see this one's balance, gift, tool keys or team flag while its own load. */
 async function forgetAccount(): Promise<void> {
-  await Promise.all([
-    mutateKey('zhishu/balance', undefined, { revalidate: false }),
-    mutateKey('zhishu/spend', undefined, { revalidate: false }),
-    mutateKey('zhishu/checkin', undefined, { revalidate: false })
-  ])
+  closeZhishuSyncFailure()
+  await mutateKey(isAccountKey, undefined, { revalidate: false })
   rememberZhishuTeamMember(null)
 }
 
@@ -94,15 +98,9 @@ export function useZhishuAccount() {
 
   /** 「刷新模型列表」: models, defaults and clean-up as on start; defaults can also move assistants and agents. */
   const refreshModels = useCallback(async () => {
-    try {
-      await refreshZhishuAccountModels()
-    } catch (error) {
-      // A revoked key also fails here; checking it brings back the login page in that case.
-      void verify().catch(() => undefined)
-      throw error
-    }
+    await refreshZhishuAccountModels()
     await invalidate(true)
-  }, [invalidate, verify])
+  }, [invalidate])
 
   const cancelLogin = useCallback(() => ipcApi.request('zhishu.cancel_login'), [])
 

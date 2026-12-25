@@ -3,5 +3,7 @@
  * no renderer code consumes them, and shared modules are cross-process.
  */
 
-/** Run timeout for an agent task turn. */
-export const DEFAULT_AGENT_TASK_TIMEOUT_MINUTES = 2
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
+
+/** Run timeout for an agent task turn. Two minutes cut most Zhishu users' tasks off halfway, already paid for. */
+export const DEFAULT_AGENT_TASK_TIMEOUT_MINUTES = isZhishuManaged() ? 30 : 2

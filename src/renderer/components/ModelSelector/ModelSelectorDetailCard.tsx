@@ -182,7 +182,7 @@ export function ModelSelectorDetailCardContent({
       </div>
 
       <dl className="mt-3 space-y-1.5 border-t border-border pt-3">
-        <DetailRow label={t('models.detail.provider')} value={providerName} />
+        {!isZhishuManaged() && <DetailRow label={t('models.detail.provider')} value={providerName} />}
         <DetailRow
           label={t('models.detail.model_id')}
           value={

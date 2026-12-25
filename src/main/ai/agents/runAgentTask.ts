@@ -39,6 +39,7 @@ import { buildAgentSessionTopicId } from '@shared/ai/agentSessionTopic'
 import type { AgentSessionEntity } from '@shared/data/api/schemas/agentSessions'
 import type { AGENT_TASK_RUN_COALESCED_REASON } from '@shared/data/api/schemas/agentTaskRuns'
 import { AGENT_WORKSPACE_TYPE, type AgentSessionWorkspaceSource } from '@shared/data/api/schemas/agentWorkspaces'
+import type { ZhishuTaskSkipReason } from '@shared/data/presets/zhishuTasks'
 import { createScheduledRunReportPart } from '@shared/data/types/uiParts'
 
 const logger = loggerService.withContext('runAgentTask')
@@ -53,7 +54,11 @@ export type AgentTaskInput = {
 }
 
 /** Why a fire did not run, recorded in the run audit. */
-export type AgentTaskSkipReason = 'owner-disabled' | 'retired-heartbeat' | typeof AGENT_TASK_RUN_COALESCED_REASON
+export type AgentTaskSkipReason =
+  | 'owner-disabled'
+  | 'retired-heartbeat'
+  | typeof AGENT_TASK_RUN_COALESCED_REASON
+  | ZhishuTaskSkipReason
 
 export type AgentTaskOutput =
   | {

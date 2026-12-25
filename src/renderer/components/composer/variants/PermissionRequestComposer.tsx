@@ -46,6 +46,7 @@ import type { ComposerOverride } from '../ComposerContext'
 import { AgentConfigChangePreview } from './AgentConfigChangePreview'
 import type { PermissionRequestComposerRequest } from './permissionRequestComposerRequest'
 import { DecisionDock } from './shared/DecisionDock'
+import { ZhishuFileChangeNotice } from './ZhishuFileChangeNotice'
 
 export type { PermissionRequestComposerRequest } from './permissionRequestComposerRequest'
 export { findNextPendingPermissionRequest } from './permissionRequestComposerRequest'
@@ -973,17 +974,19 @@ export default function PermissionRequestComposer({
           ) : null}
         </div>
         {request.commandPolicy ? null : (
-          <PermissionRiskSummary
-            toolName={request.toolCall.identity.displayName}
-            args={
-              shellPreview
-                ? {
-                    ...(isPlainRecord(request.toolCall.input) ? request.toolCall.input : {}),
-                    command: shellPreview.command
-                  }
-                : request.toolCall.input
-            }
-          />
+          <ZhishuFileChangeNotice toolCall={request.toolCall}>
+            <PermissionRiskSummary
+              toolName={request.toolCall.identity.displayName}
+              args={
+                shellPreview
+                  ? {
+                      ...(isPlainRecord(request.toolCall.input) ? request.toolCall.input : {}),
+                      command: shellPreview.command
+                    }
+                  : request.toolCall.input
+              }
+            />
+          </ZhishuFileChangeNotice>
         )}
         {shellPreview ? (
           <ShellCommandPreview command={shellPreview.command} cwd={shellPreview.cwd} />

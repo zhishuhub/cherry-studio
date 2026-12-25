@@ -237,9 +237,9 @@ describe('SessionListOptionsMenu', () => {
       </Activity>
     )
     for (const [language, options, show, labels] of [
-      ['en-US', 'List options', /^Session display/, ['Agent avatar', 'Time', 'Project', 'Model', 'Worktree']],
-      ['zh-CN', '列表选项', /^会话显示/, ['智能体头像', '时间', '项目', '模型', '工作树']],
-      ['en-US', 'List options', /^Session display/, ['Agent avatar', 'Time', 'Project', 'Model', 'Worktree']]
+      ['en-US', 'List options', /^Session display/, ['Agent avatar', 'Time', 'Folder', 'Model', 'Worktree']],
+      ['zh-CN', '列表选项', /^任务怎么显示/, ['智能体头像', '时间', '文件夹', '模型', '工作树']],
+      ['en-US', 'List options', /^Session display/, ['Agent avatar', 'Time', 'Folder', 'Model', 'Worktree']]
     ] as const) {
       view.rerender(
         <Activity mode="hidden">
@@ -281,7 +281,7 @@ describe('SessionListOptionsMenu', () => {
 
     render(<SessionListOptionsMenu mode="workdir" onChange={vi.fn()} />)
     await user.click(screen.getByRole('button', { name: '列表选项' }))
-    await user.click(screen.getByRole('menuitem', { name: /^会话显示/ }))
+    await user.click(screen.getByRole('menuitem', { name: /^任务怎么显示/ }))
     await user.keyboard('{ArrowRight}')
 
     expect(await screen.findByRole('menuitemcheckbox', { name: '工作树' })).toBeInTheDocument()

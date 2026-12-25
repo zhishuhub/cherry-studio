@@ -571,7 +571,7 @@ describe('UsageSettings', () => {
     expect(screen.queryByRole('radio', { name: '全部' })).not.toBeInTheDocument()
     expect(vi.mocked(useUsageData)).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'provider' }))
     expect(useUsageEntriesDataMock).not.toHaveBeenCalled()
-    expect(screen.queryByRole('heading', { name: '本地智能体' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '编程工具' })).not.toBeInTheDocument()
 
     // Clicking a chart point drills into the Requests secondary page
     await user.click(screen.getByRole('button', { name: 'MockChartPoint' }))
@@ -588,7 +588,7 @@ describe('UsageSettings', () => {
       ],
       exploreTotals: localMetrics
     }
-    await user.click(screen.getByRole('radio', { name: '本地智能体' }))
+    await user.click(screen.getByRole('radio', { name: '编程工具' }))
     expect(useUsageEntriesDataMock).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'local-agent' }))
     expect(screen.queryByRole('button', { name: 'ClearFilter' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '已报告轮次' })).toBeVisible()
@@ -596,7 +596,7 @@ describe('UsageSettings', () => {
     // Returning to overview in local-agent scope shows Local Agents panel and uses '轮次' metric label
     await user.click(screen.getByRole('button', { name: '返回' }))
     expect(screen.getByRole('heading', { name: '概览' })).toBeVisible()
-    expect(screen.getByRole('heading', { name: '本地智能体' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: '编程工具' })).toBeVisible()
     expect(screen.getByRole('combobox', { name: '指标' })).toHaveTextContent('轮次')
     expect(screen.getByRole('status', { name: /轮次/ })).toHaveTextContent('3')
     await user.click(screen.getByRole('button', { name: /已报告轮次/ }))

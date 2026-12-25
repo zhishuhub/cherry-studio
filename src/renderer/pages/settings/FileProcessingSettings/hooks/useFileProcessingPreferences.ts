@@ -7,6 +7,7 @@ import type {
   FileProcessorOverride
 } from '@shared/data/preference/preferenceTypes'
 import { type FileProcessorMerged, PRESETS_FILE_PROCESSORS } from '@shared/data/presets/fileProcessing'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 const FILE_PROCESSING_KEYS = {
   defaultDocumentProcessor: 'feature.file_processing.default_document_to_markdown',
@@ -22,8 +23,18 @@ export function useFileProcessingPreferences() {
   const [preferences, setPreferences] = useMultiplePreferences(FILE_PROCESSING_KEYS)
   const [overrides, setOverrides] = usePreference('feature.file_processing.overrides')
 
+  const { defaultDocumentProcessor, defaultImageProcessor } = preferences
   const processors = useMemo<FileProcessorMerged[]>(() => {
-    return PRESETS_FILE_PROCESSORS.map((preset) => {
+    // The online ones need a key from another company; the Zhishu build lists only those already set up or in use.
+    const presets = PRESETS_FILE_PROCESSORS.filter(
+      ({ id, type }) =>
+        !isZhishuManaged() ||
+        type !== 'api' ||
+        overrides[id] ||
+        id === defaultDocumentProcessor ||
+        id === defaultImageProcessor
+    )
+    return presets.map((preset) => {
       const override = overrides[preset.id]
 
       return {
@@ -35,7 +46,7 @@ export function useFileProcessingPreferences() {
         }))
       }
     })
-  }, [overrides])
+  }, [defaultDocumentProcessor, defaultImageProcessor, overrides])
 
   const setDefaultProcessor = useCallback(
     async (feature: FileProcessorFeature, processorId: FileProcessorId) => {

@@ -16,6 +16,8 @@ import {
   isErrorCategory
 } from '@shared/utils/errorCategory'
 
+import { recognizeZhishuError } from './zhishuError'
+
 export type { ErrorCategory } from '@shared/utils/errorCategory'
 
 export interface ErrorClassification {
@@ -43,7 +45,11 @@ const PROVIDER_SETTINGS_CATEGORIES: ReadonlySet<ErrorCategory> = new Set<ErrorCa
   'deprecated'
 ])
 
+// The Zhishu build has one account and no provider pages; settings only help with these.
+const ZHISHU_SETTINGS_CATEGORIES: ReadonlySet<ErrorCategory> = new Set<ErrorCategory>(['auth', 'quota', 'proxy', 'mcp'])
+
 function navTargetFor(category: ErrorCategory, providerId?: string): string | null {
+  if (isZhishuManaged() && !ZHISHU_SETTINGS_CATEGORIES.has(category)) return null
   if (PROVIDER_SETTINGS_CATEGORIES.has(category)) {
     if (providerId && isManagedCherryProviderId(providerId)) return null
     return `/settings/provider${providerId ? `?id=${encodeURIComponent(providerId)}` : ''}`
@@ -315,6 +321,9 @@ export function classifyError(error?: SerializedError, providerId?: string): Err
     navTarget: navTargetFor(category, providerId)
   })
 
+  const zhishuError = error && recognizeZhishuError(error, getErrorHttpStatus(error))
+  if (zhishuError) return { ...zhishuError, navTarget: navTargetFor(zhishuError.category, providerId) }
+
   if (!error || error.errorSource === 'local' || isPiGatewayRoutingRefusal(error)) return classify('unknown')
 
   const providerError = isSerializedAiSdkRetryError(error) ? unwrapNestedErrors(error)[0] : error
@@ -397,7 +406,7 @@ export function classifyError(error?: SerializedError, providerId?: string): Err
     return {
       category: 'auth',
       i18nKey: zhishu ? 'error.diagnosis.zhishu_local_agent_auth' : 'error.diagnosis.local_agent_auth',
-      navTarget: zhishu ? '/settings/local-agents' : '/settings/provider'
+      navTarget: '/settings/provider'
     }
   }
 
@@ -442,7 +451,8 @@ export function classifyError(error?: SerializedError, providerId?: string): Err
   if (localFailure) {
     const model = classify('model')
     if (localFailure.providerId && !localFailure.modelId) {
-      return { ...model, navTarget: isManagedCherryProviderId(localFailure.providerId) ? null : '/settings/provider' }
+      const noSettings = zhishu || isManagedCherryProviderId(localFailure.providerId)
+      return { ...model, navTarget: noSettings ? null : '/settings/provider' }
     }
     return model
   }

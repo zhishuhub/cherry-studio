@@ -8,8 +8,10 @@ import { cn } from '@cherrystudio/ui/lib/utils'
 import { usePreference } from '@data/hooks/usePreference'
 import { loggerService } from '@logger'
 import { useTimer } from '@renderer/hooks/useTimer'
+import { useZhishuSetupGift } from '@renderer/hooks/useZhishuSetupGift'
 import { getHttpMessageLabelKey, getProviderLabelKey } from '@renderer/i18n/label'
-import { isZhishuTeamMember, openZhishuRecharge } from '@renderer/services/zhishuAppPage'
+import { openZhishuRecharge } from '@renderer/services/zhishuAppPage'
+import { zhishuOutOfBalance } from '@renderer/services/zhishuOutOfBalance'
 import type { SerializedError } from '@renderer/types/error'
 import { getCherryCloudErrorPresentation } from '@renderer/utils/cherryCloudErrorPresentation'
 import { formatErrorMessageWithPrefix, providerErrorText } from '@renderer/utils/error'
@@ -22,6 +24,7 @@ import {
   getProviderAuthenticationFailure,
   isUnattributedClaudeCodeExit
 } from '@renderer/utils/errorClassifier'
+import { ZHISHU_DISK_FULL_ERROR_KEY } from '@renderer/utils/zhishuError'
 import { isAgentSessionTopic } from '@shared/ai/agentSessionTopic'
 import { isManagedCherryProviderId } from '@shared/data/presets/cherryai'
 import { isZhishuManaged } from '@shared/data/presets/zhishu'
@@ -30,6 +33,8 @@ import { isIncompleteMaxOutputTokensError, parseInsufficientCreditMaxTokens } fr
 import { useMessageListActions } from '../MessageListProvider'
 import type { MessageListItem } from '../types'
 import { getMessageListItemModel } from '../utils/messageListItem'
+import { ZhishuErrorActions } from './ZhishuErrorActions'
+import { httpAdviceFits } from './zhishuErrorRecovery'
 
 const logger = loggerService.withContext('ErrorBlock')
 const HTTP_ERROR_CODES = [400, 401, 402, 403, 404, 413, 429, 500, 502, 503, 504]
@@ -56,6 +61,8 @@ const ErrorBlock: React.FC<Props> = ({ partId, error, message }) => {
 function getClaudeCodeExitMessage(error: Props['error'], t: TFunction): string | undefined {
   const exit = getClaudeCodeExitInfo(error)
   if (!exit) return undefined
+  // The exit code and the reference stay in the error details; they mean nothing to the user.
+  if (isZhishuManaged()) return t('zhishu.error.claude_code_exit')
   const { reference, exitCode, exitSignal, exitStatusName } = exit
   if (exitCode !== undefined) {
     const code = exitStatusName ? `${exitCode} (${exitStatusName})` : exitCode
@@ -149,7 +156,8 @@ const ErrorMessage: React.FC<{
     typeof errorStatus === 'number' &&
     HTTP_ERROR_CODES.includes(errorStatus) &&
     !(errorStatus === 429 && category === 'quota') &&
-    !(errorStatus === 400 && HTTP_400_CONFLICTING_CATEGORIES.has(category))
+    !(errorStatus === 400 && HTTP_400_CONFLICTING_CATEGORIES.has(category)) &&
+    (!isZhishuManaged() || httpAdviceFits(errorStatus, category))
   ) {
     return (
       <span>
@@ -233,18 +241,22 @@ const MessageErrorInfo: React.FC<{
   const cloudPresentation = getCherryCloudErrorPresentation(error, providerId, classification.category)
   const cherryCloudQuotaRejection = cloudPresentation.quota
   const cherryCloudQuotaText = cherryCloudQuotaRejection ? cloudPresentation.text : ''
-  // Topping up is the way on; a team member's balance is topped up by the main account.
-  const zhishuQuota = isZhishuManaged() && classification.category === 'quota'
-  const zhishuTeamQuota = zhishuQuota && isZhishuTeamMember()
+  // Topping up is the way on, unless a gift is still to be claimed; a team member's balance is up to the team's admin.
+  const outOfZhishuBalance = isZhishuManaged() && classification.category === 'quota'
+  const { gift, claiming: claimingGift, claim: claimGift } = useZhishuSetupGift(outOfZhishuBalance)
+  const zhishuQuota = outOfZhishuBalance ? zhishuOutOfBalance(gift) : undefined
+  const zhishuQuotaText = zhishuQuota && t(zhishuQuota.textKey, { amount: zhishuQuota.amount })
   // An app-owned i18nKey is the throwing code's own display text — prefer it over a
   // pattern-matched category heading even on a message that carries a model providerId
   // (e.g. local durable storage failures during a Work turn). Keys that carry an explicit
   // error.providerId or interpolate <provider> still go through the classification / <Trans>
   // branch so plain `t()` never renders raw tags and the provider link remains available.
   const localizedErrorMessage = useMemo(() => {
+    // A full disk breaks the local records first, and their own words would hide the cause.
+    if (classification.i18nKey === ZHISHU_DISK_FULL_ERROR_KEY) return t(ZHISHU_DISK_FULL_ERROR_KEY)
     if (cherryCloudQuotaRejection) return t('models.detail.quota_insufficient_for_request')
     if (useAppOwnedHeading) return t(appOwnedErrorKey)
-    if (zhishuTeamQuota) return t('zhishu.account.low_hint_team')
+    if (zhishuQuotaText) return zhishuQuotaText
     if (localModelFailure) {
       const { providerId: failedProviderId, modelId } = localModelFailure
       if (modelId) {
@@ -278,11 +290,13 @@ const MessageErrorInfo: React.FC<{
     localModelFailure,
     providerId,
     t,
-    zhishuTeamQuota
+    zhishuQuotaText
   ])
 
   const canDiagnose =
-    (dataCollectionEnabled || isZhishuManaged()) &&
+    dataCollectionEnabled &&
+    // It would bill the user for asking another model about the error.
+    !isZhishuManaged() &&
     claudeCodeExitCategory === undefined &&
     !hasAppOwnedI18nKey &&
     classification.category === 'unknown' &&
@@ -339,7 +353,7 @@ const MessageErrorInfo: React.FC<{
   const onNavigate = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (zhishuQuota) {
-      void openZhishuRecharge()
+      if (!claimingGift) void (zhishuQuota.claimsGift ? claimGift() : openZhishuRecharge())
       return
     }
     if (classification.navTarget) {
@@ -347,6 +361,12 @@ const MessageErrorInfo: React.FC<{
     }
   }
 
+  // These headings already give the cause and the way out; the reply's own words would repeat or contradict them.
+  const hasZhishuHeading =
+    classification.i18nKey === ZHISHU_DISK_FULL_ERROR_KEY ||
+    (!useAppOwnedHeading && (zhishuQuota?.textKey ?? classification.i18nKey).startsWith('zhishu.'))
+  // The provider page of this build is the account page.
+  const opensZhishuAccount = isZhishuManaged() && !!classification.navTarget?.startsWith('/settings/provider')
   const canOpenDetail = !!openErrorDetail
   const canRemoveErrorPart = !!removeMessageErrorPart
   const canNavigate =
@@ -354,7 +374,7 @@ const MessageErrorInfo: React.FC<{
     !!classification.navTarget &&
     !!navigateErrorTarget &&
     !cherryCloudQuotaRejection &&
-    !zhishuTeamQuota
+    (!zhishuQuota || !!zhishuQuota.labelKey)
 
   return (
     <div
@@ -386,7 +406,7 @@ const MessageErrorInfo: React.FC<{
       </div>
 
       {/* Description */}
-      {!(isOutputTruncation && hasAppOwnedI18nKey) && (
+      {!(isOutputTruncation && hasAppOwnedI18nKey) && !hasZhishuHeading && (
         <div
           className="ml-5.75 line-clamp-3 text-xs leading-normal [overflow-wrap:anywhere] [&_a]:text-link"
           style={{ color: ERROR_DESCRIPTION_COLOR }}>
@@ -422,8 +442,24 @@ const MessageErrorInfo: React.FC<{
             variant="outline"
             className="rounded-[5px] text-muted-foreground hover:border-border-strong hover:bg-accent hover:text-foreground"
             onClick={onNavigate}>
-            {t(zhishuQuota ? 'zhishu.account.recharge' : 'error.diagnosis.go_to_settings')}
+            {zhishuQuota?.labelKey
+              ? t(zhishuQuota.labelKey, { amount: zhishuQuota.amount })
+              : t(opensZhishuAccount ? 'toast.error.configure' : 'error.diagnosis.go_to_settings')}
           </Button>
+        )}
+        {isZhishuManaged() && (
+          <ZhishuErrorActions
+            message={message}
+            classification={classification}
+            appErrorKey={
+              isOutputTruncation
+                ? 'output_token_limit_reached'
+                : typeof errorI18nKey === 'string'
+                  ? errorI18nKey
+                  : undefined
+            }
+            hasOwnButton={canNavigate}
+          />
         )}
         {canOpenDetail && (
           <div

@@ -123,7 +123,13 @@ function renderMoveAssistantTargetIcon(icon: ReactNode) {
 }
 
 export function clearTopicConfirmation({ t }: TopicActionContext) {
-  return { title: t('chat.input.clear.title'), confirmText: t('common.confirm'), cancelText: t('common.cancel') }
+  return {
+    title: t('chat.input.clear.title'),
+    // The messages skip the archive, so the Zhishu build says they are gone for good, like the shortcut's dialog does.
+    ...(isZhishuManaged() && { description: t('chat.input.clear.content') }),
+    confirmText: t('common.confirm'),
+    cancelText: t('common.cancel')
+  }
 }
 
 const items: ActionDescriptor<TopicActionContext>[] = [

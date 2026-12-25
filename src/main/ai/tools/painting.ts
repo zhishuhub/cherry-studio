@@ -35,11 +35,16 @@ import {
 } from '@shared/data/types/model'
 
 import { type GenerateImageToolInput, editInputImageLimit, limitGenerateImageInputIds } from './generateImageTool'
+import { ZHISHU_INPUT_IMAGE_ERROR_NOTE, zhishuPaintingFailureNote } from './zhishuAttachedImages'
 
 const logger = loggerService.withContext('Painting')
 
 export const GENERATE_IMAGE_TITLE = 'Generate image'
-export const GENERATE_IMAGE_DESCRIPTION = `Generate or edit an image with the user's painting model. Pass image_ids only for edits; needs a configured model.`
+// New assistants of the Zhishu build can draw without a switch, so there the model is told not to do it on its own.
+const GENERATE_IMAGE_COST_NOTE = isZhishuManaged()
+  ? ' Every image costs the user money: call this only when the user clearly asks for a picture.'
+  : ''
+export const GENERATE_IMAGE_DESCRIPTION = `Generate or edit an image with the user's painting model. Pass image_ids only for edits; needs a configured model.${GENERATE_IMAGE_COST_NOTE}`
 
 /**
  * A failed generation must be distinguishable from "ran fine, produced files":
@@ -185,7 +190,7 @@ export async function generateImageFromPrompt(
     } catch (error) {
       if (signal?.aborted || isAbortError(error)) throw error
       logger.warn('Failed to resolve generate_image input images', { error })
-      return { error: PAINTING_INPUT_IMAGE_ERROR_NOTE }
+      return { error: isZhishuManaged() ? ZHISHU_INPUT_IMAGE_ERROR_NOTE : PAINTING_INPUT_IMAGE_ERROR_NOTE }
     }
   }
 
@@ -214,6 +219,7 @@ export async function generateImageFromPrompt(
     // retryable error that keeps the tool loop running after the request was already aborted.
     if (signal?.aborted || isAbortError(error)) throw error
     logger.error('AiService.generateImage failed', error as Error, { uniqueModelId })
-    return { error: isImageResponseContractError(error) ? PAINTING_UNUSABLE_RESPONSE_NOTE : PAINTING_ERROR_NOTE }
+    if (isImageResponseContractError(error)) return { error: PAINTING_UNUSABLE_RESPONSE_NOTE }
+    return { error: zhishuPaintingFailureNote(error) ?? PAINTING_ERROR_NOTE }
   }
 }

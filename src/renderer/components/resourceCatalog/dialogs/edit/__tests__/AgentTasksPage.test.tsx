@@ -130,7 +130,7 @@ describe('AgentTasksPage', () => {
       <AgentTasksPage agentId="agent-1" agentName="Reviewer" agentType="claude-code" onCreateWithAgent={vi.fn()} />
     )
 
-    await user.click(screen.getByRole('button', { name: '新建任务' }))
+    await user.click(screen.getByRole('button', { name: '新建定时任务' }))
     await user.click(await screen.findByRole('menuitem', { name: '手动创建' }))
 
     const agentPicker = await screen.findByRole('button', { name: '绑定智能体' })

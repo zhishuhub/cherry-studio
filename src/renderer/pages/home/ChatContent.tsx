@@ -1,6 +1,6 @@
 import { ContactRound } from 'lucide-react'
 import type { ComponentProps, FC } from 'react'
-import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Activity, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -31,6 +31,7 @@ import { EVENT_NAMES, EventEmitter } from '@renderer/services/EventService'
 import type { Topic } from '@renderer/types/topic'
 import { endsWithProviderQuotaError } from '@renderer/utils/message/providerQuotaError'
 import { isDataApiNotFoundError } from '@shared/data/api/errors'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { CherryUIMessage, Message as SharedMessage } from '@shared/data/types/message'
 import { isUniqueModelId, type UniqueModelId } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
@@ -44,6 +45,9 @@ import { findContextWindowBoundary } from './messages/contextWindowBoundary'
 import { ContextWindowDivider } from './messages/ContextWindowDivider'
 import type { AddNewTopicPayload } from './types'
 import { useChatRuntimeState } from './useChatRuntimeState'
+
+// Zhishu build only, loaded on demand.
+const ZhishuChatExamples = lazy(() => import('@renderer/components/ZhishuChatExamples'))
 
 const WARM_TOPIC_CAPACITY = 3
 const EMPTY_UI_MESSAGES: CherryUIMessage[] = []
@@ -452,8 +456,13 @@ const ChatContentInner: FC<InnerProps> = ({
             avatar={assistant?.avatarSrc ?? assistant?.emoji}
             fallbackEmoji={assistant?.emoji}
             profileName={assistant?.name}
-            title={t('chat.home.welcome_title')}
-          />
+            title={t('chat.home.welcome_title')}>
+            {isZhishuManaged() && (
+              <Suspense fallback={null}>
+                <ZhishuChatExamples topicId={topic.id} assistantId={topic.assistantId} assistant={assistant} />
+              </Suspense>
+            )}
+          </ConversationGreeting>
         </div>
       )}
       {renderedTopicIds.map((slotTopicId) => {

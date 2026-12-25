@@ -163,7 +163,7 @@ describe('SessionMcpConnectorsSection', () => {
     )
     expect(screen.getAllByText('everything-e2e · 已暂停')).toHaveLength(2)
     expect(screen.getByText('everything-e2e · 已熔断')).toBeVisible()
-    expect(screen.getByText('MCP 服务器已停用、移除或重新配置，订阅已暂停并已清除游标')).toBeVisible()
+    expect(screen.getByText('MCP 工具停用、移除或改过设置，订阅已暂停，进度已清掉')).toBeVisible()
     expect(screen.getByText('已通过全局停止开关暂停')).toBeVisible()
     expect(screen.getByText('连续 15 次无人值守触发后已熔断')).toBeVisible()
     expect(
@@ -215,9 +215,9 @@ describe('SessionMcpConnectorsSection', () => {
   })
 
   it.each([
-    ['disabled', 'srv-1', /Enable MCP server "everything-e2e"|先启用 MCP 服务器“everything-e2e”/],
-    ['removed', 'missing', /everything-e2e.*(removed or is unavailable|已被移除或不可用)/],
-    ['apparently active', 'srv-1', /everything-e2e.*(enabled and available|已启用且可用)/]
+    ['disabled', 'srv-1', /Enable MCP server "everything-e2e"|先启用 MCP 工具「everything-e2e」/],
+    ['removed', 'missing', /everything-e2e.*(removed or is unavailable|已经移除或用不了)/],
+    ['apparently active', 'srv-1', /everything-e2e.*(enabled and available|开着没有、能不能用)/]
   ] as const)('explains a refused resume when the server is %s', async (state, serverId, message) => {
     const user = userEvent.setup()
     server.isActive = state !== 'disabled'

@@ -2,12 +2,12 @@ import { useEffect, useMemo } from 'react'
 
 import { usePreference } from '@data/hooks/usePreference'
 import { useModelById } from '@renderer/hooks/useModel'
+import { useZhishuImageModels } from '@renderer/hooks/useZhishuImageModels'
 import { parseUniqueModelId, type UniqueModelId } from '@shared/data/types/model'
 
 import type { PaintingDraftDefaults } from '../model/paintingPipeline'
 import { isAvailablePaintingModel } from '../model/utils/paintingModelOptions'
 import { resolvePaintingProvider } from '../utils/providerSelection'
-import { useZhishuImageModels } from './useZhishuImageModels'
 
 const FALLBACK_PROVIDER = 'zhipu'
 

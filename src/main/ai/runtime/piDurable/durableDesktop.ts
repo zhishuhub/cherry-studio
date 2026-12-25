@@ -34,6 +34,8 @@ import { loadPiSdk } from './piSdk'
 import { buildPiLoginPathPrefix, mergePiShellExecutionEnv } from './piShell'
 import { PI_SHELL_TIMEOUT_SECONDS } from './piShellTimeout'
 import { taskRunResultHooks } from './taskRunResultHooks'
+import { withZhishuUtf8Files } from './zhishuPowerShell'
+import { withZhishuPythonEnv } from './zhishuPythonEnv'
 
 export async function prepareDurableDesktop(
   input: AgentRuntimeConnectInput,
@@ -129,7 +131,7 @@ export async function prepareDurableDesktop(
       }
     }
   )
-  const shellEnv = mergePiShellExecutionEnv(env)
+  const shellEnv = mergePiShellExecutionEnv(withZhishuPythonEnv(env, cwd))
   const terminalTools = new TerminalTools(input.sessionId, cwd, shellEnv)
   let sandbox: DurableSandbox | undefined
   try {
@@ -190,8 +192,10 @@ export async function prepareDurableDesktop(
           ...(process.platform === 'win32'
             ? [
                 sandbox
-                  ? withDurableShellTimeout(tools.createPowerShellTool())
-                  : terminalTools.bindDurable(withDurableShellTimeout(tools.createPowerShellTool()))
+                  ? withDurableShellTimeout(withZhishuUtf8Files(tools.createPowerShellTool()))
+                  : terminalTools.bindDurable(
+                      withDurableShellTimeout(withZhishuUtf8Files(tools.createPowerShellTool()))
+                    )
               ]
             : []),
           ...(sandbox || resolveAgentCapabilities(agent).hostTools?.doctor ? [] : await terminalTools.durableTools())

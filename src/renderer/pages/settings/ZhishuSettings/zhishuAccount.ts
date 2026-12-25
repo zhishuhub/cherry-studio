@@ -1,5 +1,3 @@
-import { mutate } from 'swr'
-
 import { dataApiService } from '@data/DataApiService'
 import { preferenceService } from '@data/PreferenceService'
 import { loggerService } from '@logger'
@@ -12,6 +10,7 @@ import {
   toCreateModelDto
 } from '@renderer/pages/settings/ProviderSettings'
 import { toast } from '@renderer/services/toast'
+import { openZhishuKeysPage } from '@renderer/services/zhishuAppPage'
 import { classifyError } from '@renderer/utils/errorClassifier'
 import { serializeToastError } from '@renderer/utils/errorToast'
 import { isProtectedBuiltinAgentRole } from '@shared/ai/builtinAgent'
@@ -23,6 +22,7 @@ import { ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import { createUniqueModelId, type Model, type UniqueModelId } from '@shared/data/types/model'
 import type { ZhishuStatus } from '@shared/ipc/schemas/zhishu'
 import { LATEST_PRIVACY_POLICY_VERSION } from '@shared/utils/constants'
+import { ZHISHU_SPEND_LIMIT_ERROR_KEY } from '@shared/utils/zhishuSiteError'
 
 import {
   defaultCapabilities,
@@ -51,6 +51,7 @@ const MISSING_SINCE_KEY = 'zhishu.models.missing_since'
 /** The site and account the local models were last synced with. */
 const SYNCED_ACCOUNT_KEY = 'zhishu.models.account'
 const MISSING_GRACE_MS = 7 * 24 * 60 * 60 * 1000
+const LIST_TIMEOUT_MS = 30_000
 
 /** A sign-in in this window that has not been prepared yet, with the site's recommended model. */
 let pendingSignIn: ZhishuSignIn | null = null
@@ -86,6 +87,23 @@ function modelsToDelete(retired: readonly UniqueModelId[], accountChanged: boole
   return new Set(retired.filter((id) => accountChanged || now - next[id] >= MISSING_GRACE_MS))
 }
 
+/**
+ * The models the site offers. The listing itself has no time limit, and right after a sign-in the window waits for it:
+ * a site that takes the request but never answers would keep the user out of the app.
+ */
+async function fetchSiteModels(): Promise<Model[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('Reading the model list timed out')), LIST_TIMEOUT_MS)
+  })
+  try {
+    const { models } = await Promise.race([fetchResolvedProviderModels(ZHISHU_PROVIDER_ID), timeout])
+    return models
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function runModelSync(): Promise<ZhishuModelSync> {
   const { site, userName } = await ipcApi.request('zhishu.get_status', { verify: false })
   const account = `${site}|${userName}`
@@ -93,7 +111,7 @@ async function runModelSync(): Promise<ZhishuModelSync> {
   // Signing in again to the same account is no change: a model missing right now may be back tomorrow.
   const accountChanged = syncedAccount !== null && syncedAccount !== account
   const provider = await dataApiService.get(`/providers/${ZHISHU_PROVIDER_ID}`)
-  const { models: remote } = await fetchResolvedProviderModels(ZHISHU_PROVIDER_ID)
+  const remote = await fetchSiteModels()
   const existing = await dataApiService.get('/models', { query: { providerId: ZHISHU_PROVIDER_ID } })
   const existingIds = new Set<UniqueModelId>(existing.map((model) => model.id))
   const missing = findRetiredModels(existing, new Set<string>(remote.map((model) => model.id)), accountChanged)
@@ -162,6 +180,8 @@ async function refreshZhishuModels(signIn: ZhishuSignIn | null): Promise<void> {
   await removeRetiredModels(leaving)
   localStorage.setItem(SYNCED_ACCOUNT_KEY, account)
   if (failedSignIn === signIn) failedSignIn = null
+  // However it was started, a failure notice still up is out of date now.
+  closeZhishuSyncFailure()
 }
 
 /** 「刷新模型列表」: the same model sync, defaults and clean-up as on start. */
@@ -170,29 +190,68 @@ export function refreshZhishuAccountModels(): Promise<void> {
 }
 
 const SYNC_FAILURE_TOAST = 'zhishu-model-sync-failed'
+/** The one retry a failure notice makes by itself, once the computer is online or the user is back from the website. */
+let pendingRetry: { event: 'online' | 'focus'; retry: () => void } | null = null
 
-/** The cause in plain words where the error tells it. */
-function syncFailureReason(error: unknown): string | undefined {
-  const { category, i18nKey } = classifyError(serializeToastError(error))
-  if (category === 'network' || category === 'proxy') return i18n.t('zhishu.error.network')
-  if (category === 'auth') return i18n.t('zhishu.login.expired')
-  return category === 'unknown' ? undefined : i18n.t(i18nKey)
+function retryOn(event: 'online' | 'focus', retry: () => void): void {
+  dropPendingRetry()
+  pendingRetry = { event, retry }
+  window.addEventListener(event, retry, { once: true })
 }
 
-/** A notice that stays until dismissed: the site's models could not be read, with a retry. */
-export function showZhishuSyncFailure(error: unknown, retry: () => void): void {
+function dropPendingRetry(): void {
+  if (pendingRetry) window.removeEventListener(pendingRetry.event, pendingRetry.retry)
+  pendingRetry = null
+}
+
+/** i18n key of the cause where the error tells it. */
+function syncFailureReason(error: unknown): string | undefined {
+  const { category, i18nKey } = classifyError(serializeToastError(error))
+  // The site's own refusals, such as a disabled account.
+  if (i18nKey.startsWith('zhishu.')) return i18nKey
+  if (category === 'network' || category === 'proxy') return 'zhishu.error.network'
+  if (category === 'auth') return 'zhishu.error.signed_out'
+  return category === 'unknown' ? undefined : i18nKey
+}
+
+/** Takes the notice down: the models are in, or the account it was about signed out. */
+export function closeZhishuSyncFailure(): void {
+  dropPendingRetry()
+  toast.closeToast(SYNC_FAILURE_TOAST)
+}
+
+/**
+ * A notice that stays until dismissed: the site's models could not be read, with a retry. The app often starts before
+ * the computer is online, so a site out of reach is also tried again as soon as the network is back.
+ */
+export async function showZhishuSyncFailure(error: unknown, retry: () => void): Promise<void> {
+  let reason = syncFailureReason(error)
+  // The site refuses a revoked key and a used-up spending limit in the same words; main asks which one it is.
+  const verify = reason === 'zhishu.error.signed_out'
+  const status = await ipcApi.request('zhishu.get_status', { verify }).catch(() => null)
+  // Signed out by now, so the login page is up; it says why when the key was refused.
+  if (status?.loggedIn === false) return
+  // Still signed in after that check, so signing in again would not help either.
+  if (verify) reason = status?.spendLimitReached ? ZHISHU_SPEND_LIMIT_ERROR_KEY : undefined
+  const retryNow = () => {
+    closeZhishuSyncFailure()
+    retry()
+  }
+  const raiseLimit = () => {
+    retryOn('focus', retryNow)
+    void openZhishuKeysPage()
+  }
+  dropPendingRetry()
+  if (reason === 'zhishu.error.network') retryOn('online', retryNow)
   toast.error({
     key: SYNC_FAILURE_TOAST,
     title: i18n.t('zhishu.error.models_sync_failed'),
-    description: syncFailureReason(error),
+    description: reason && i18n.t(reason),
     timeout: 0,
-    action: {
-      label: i18n.t('common.retry'),
-      onClick: () => {
-        toast.closeToast(SYNC_FAILURE_TOAST)
-        retry()
-      }
-    }
+    action:
+      reason === ZHISHU_SPEND_LIMIT_ERROR_KEY
+        ? { label: i18n.t('zhishu.account.raise_limit'), onClick: raiseLimit }
+        : { label: i18n.t('common.retry'), onClick: retryNow }
   })
 }
 
@@ -307,8 +366,6 @@ export async function applyZhishuDefaults(
 /** Brings models and defaults in line with the account; the login gate runs it after each sign-in and start. */
 export async function prepareZhishuAccount(): Promise<void> {
   const pending = pendingSignIn
-  // Per-tool CLI keys belong to the account; a new sign-in must not reuse the previous account's.
-  void mutate((key) => Array.isArray(key) && key[0] === 'zhishu/tool-key', undefined, { revalidate: false })
   try {
     // The only search and page-fetch services this build lists. Set before the model sync, whose failure must not
     // leave the upstream defaults (a third-party search the settings no longer show) in place.

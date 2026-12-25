@@ -11,6 +11,7 @@ import { ipcApi, useIpcOn } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
 import { openZhishuRecharge } from '@renderer/services/zhishuAppPage'
 import { isZhishuManaged } from '@shared/data/presets/zhishu'
+import { ZHISHU_TASK_NOTICE_KINDS } from '@shared/data/presets/zhishuTasks'
 import { ZHISHU_LOW_BALANCE_NOTIFICATION_KIND } from '@shared/data/presets/zhishuTopUp'
 import type { NotificationRecord } from '@shared/data/types/notification'
 
@@ -67,7 +68,7 @@ function NotificationItem({
   const expandable = !!(release || announcement)
   const Icon = record.target?.kind === 'scheduled-task' ? CalendarClock : notificationCategoryIcons[record.category]
   const task =
-    record.target?.kind === 'scheduled-task' ||
+    (record.target?.kind === 'scheduled-task' && !ZHISHU_TASK_NOTICE_KINDS.has(record.kind)) ||
     (record.target?.kind === 'conversation' &&
       (record.kind === 'task-completion' || record.kind === 'queue-completion' || !!record.target.result))
   const resultStatus = record.target?.result?.status ?? 'succeeded'

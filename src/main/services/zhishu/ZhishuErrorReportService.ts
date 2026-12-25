@@ -7,6 +7,7 @@ import { application } from '@application'
 import { loggerService } from '@logger'
 import { BaseService, Conditional, Injectable, Phase, ServicePhase, when } from '@main/core/lifecycle'
 import { isZhishuManaged } from '@shared/data/presets/zhishu'
+import { isCancellation } from '@shared/utils/errorReporting'
 
 import { zhishuAccountService, type ZhishuErrorReport } from './ZhishuAccountService'
 
@@ -35,7 +36,11 @@ export class ZhishuErrorReportService extends BaseService {
       this.savePending(report)
       this.report(report, () => this.clearPending())
     }
-    const onRejection = (reason: unknown) => this.report({ kind: 'main_unhandled_rejection', ...describe(reason) })
+    const onRejection = (reason: unknown) => {
+      // Stopping an answer aborts its requests; nothing failed, and it must not use up the reports of a run.
+      if (isCancellation(reason)) return
+      this.report({ kind: 'main_unhandled_rejection', ...describe(reason) })
+    }
     const onRendererGone = (_event: unknown, webContents: WebContents, details: RenderProcessGoneDetails) => {
       if (details.reason === 'clean-exit' || details.reason === 'killed') return
       this.report({
@@ -65,7 +70,12 @@ export class ZhishuErrorReportService extends BaseService {
     this.reported.add(key)
     void zhishuAccountService.reportError(report).then(
       (sent) => {
-        if (sent) onSent?.()
+        if (sent) {
+          onSent?.()
+          return
+        }
+        // Signed out, so nothing was sent: the same error may be reported after the sign-in.
+        this.reported.delete(key)
       },
       (error: unknown) => logger.warn('Reporting an error to the Zhishu site failed', error as Error)
     )

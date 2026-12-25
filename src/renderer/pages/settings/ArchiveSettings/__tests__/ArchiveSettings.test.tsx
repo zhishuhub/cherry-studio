@@ -218,8 +218,8 @@ describe('ArchiveSettings', () => {
     expect(screen.getByRole('radio', { name: 'All' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText('Deleted topic')).toBeVisible()
     expect(screen.getByText('Deleted session')).toBeVisible()
-    await chooseCategory(user, 'Topics')
-    expect(screen.getByRole('radio', { name: 'Topics' })).toHaveAttribute('aria-checked', 'true')
+    await chooseCategory(user, 'Conversations')
+    expect(screen.getByRole('radio', { name: 'Conversations' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.queryByText('Deleted session')).not.toBeInTheDocument()
     await chooseCategory(user, 'All')
     expect(screen.getByRole('radio', { name: 'All' })).toHaveAttribute('aria-checked', 'true')
@@ -232,7 +232,7 @@ describe('ArchiveSettings', () => {
     const user = userEvent.setup()
     MockUsePreferenceUtils.setPreferenceValue('data.trash.retention_days', 30)
     render(<ArchiveSettings />)
-    await chooseCategory(user, i18n.language === 'zh-CN' ? '话题' : 'Topics')
+    await chooseCategory(user, i18n.language === 'zh-CN' ? '对话' : 'Conversations')
 
     const retention = screen.getByRole('group', { name: 'Auto-cleanup interval' })
     const trigger = within(retention).getByRole('combobox', { name: 'Auto-cleanup interval' })
@@ -254,11 +254,11 @@ describe('ArchiveSettings', () => {
     render(<ArchiveSettings />)
 
     const filterGroup = screen.getByRole('radiogroup', { name: '按类型筛选' })
-    for (const name of ['全部', '助手', '智能体', '话题', '任务', '绘图', '文件']) {
+    for (const name of ['全部', '助手', '智能体', '对话', '任务', '绘画', '文件']) {
       expect(within(filterGroup).getByRole('radio', { name })).toBeVisible()
     }
-    await user.click(within(filterGroup).getByRole('radio', { name: '话题' }))
-    expect(screen.getByRole('region', { name: '话题' })).toHaveTextContent('Deleted topic')
+    await user.click(within(filterGroup).getByRole('radio', { name: '对话' }))
+    expect(screen.getByRole('region', { name: '对话' })).toHaveTextContent('Deleted topic')
 
     await chooseCategory(user, '任务')
     expect(screen.getByRole('region', { name: '任务' })).toHaveTextContent('Deleted session')
@@ -267,7 +267,7 @@ describe('ArchiveSettings', () => {
     const tasksPill = within(filterGroup).getByRole('radio', { name: '任务' })
     expect(tasksPill).toHaveAttribute('aria-checked', 'true')
     await user.keyboard('{ArrowLeft}{Enter}')
-    expect(screen.getByRole('region', { name: '话题' })).toHaveTextContent('Deleted topic')
+    expect(screen.getByRole('region', { name: '对话' })).toHaveTextContent('Deleted topic')
     expect(screen.queryByText('Deleted session')).not.toBeInTheDocument()
   })
 
@@ -275,7 +275,7 @@ describe('ArchiveSettings', () => {
     const user = userEvent.setup()
     mocks.isLoading = true
     const { rerender } = render(<ArchiveSettings />)
-    await chooseCategory(user, 'Topics')
+    await chooseCategory(user, 'Conversations')
     const manage = screen.getByRole('button', { name: 'Batch manage' })
     expect(manage).toBeDisabled()
 
@@ -291,7 +291,7 @@ describe('ArchiveSettings', () => {
     expect(manage).toBeEnabled()
     await chooseCategory(user, 'Assistants')
     expect(manage).toBeDisabled()
-    await chooseCategory(user, 'Topics')
+    await chooseCategory(user, 'Conversations')
     expect(manage).toBeEnabled()
 
     await user.click(manage)
@@ -312,7 +312,7 @@ describe('ArchiveSettings', () => {
       retainedReferencedFileCount: 2
     })
     render(<ArchiveSettings />)
-    await chooseCategory(user, i18n.language === 'zh-CN' ? '话题' : 'Topics')
+    await chooseCategory(user, i18n.language === 'zh-CN' ? '对话' : 'Conversations')
 
     await user.click(screen.getByRole('button', { name: 'Empty Archive' }))
     expect(mocks.ipcRequest).not.toHaveBeenCalled()
@@ -323,7 +323,7 @@ describe('ArchiveSettings', () => {
     expect(dialog).toHaveTextContent('Everything in the Archive will be permanently deleted.')
     expect(dialog).toHaveTextContent('Files still in use are kept.')
     expect(dialog).toHaveTextContent('Their conversations are kept and move to Unlinked Agent.')
-    expect(dialog).toHaveTextContent('Their topics are kept and move to Unlinked Assistant.')
+    expect(dialog).toHaveTextContent('Their conversations are kept and move to Unlinked Assistant.')
     await user.click(within(dialog).getByRole('button', { name: 'Empty Archive' }))
 
     expect(mocks.ipcRequest).toHaveBeenCalledExactlyOnceWith('trash.purge_now')
@@ -337,7 +337,7 @@ describe('ArchiveSettings permanent-delete confirmation', () => {
     async (mode) => {
       const user = userEvent.setup()
       render(<ArchiveSettings />)
-      await chooseCategory(user, i18n.language === 'zh-CN' ? '话题' : 'Topics')
+      await chooseCategory(user, i18n.language === 'zh-CN' ? '对话' : 'Conversations')
       if (mode === 'batch') {
         await user.click(screen.getByRole('button', { name: 'Batch manage' }))
         await user.click(screen.getByRole('checkbox', { name: 'Select Deleted topic' }))
@@ -370,7 +370,7 @@ describe('ArchiveSettings permanent-delete confirmation', () => {
   it('replaces category navigation with batch controls until batch mode ends', async () => {
     const user = userEvent.setup()
     render(<ArchiveSettings />)
-    await chooseCategory(user, i18n.language === 'zh-CN' ? '话题' : 'Topics')
+    await chooseCategory(user, i18n.language === 'zh-CN' ? '对话' : 'Conversations')
 
     expect(screen.queryByRole('checkbox', { name: 'Select Deleted topic' })).not.toBeInTheDocument()
 
@@ -387,12 +387,12 @@ describe('ArchiveSettings permanent-delete confirmation', () => {
     expect(screen.getByRole('button', { name: 'Clear selection' })).toBeEnabled()
 
     expect(screen.queryByRole('radiogroup', { name: 'Filter by type' })).not.toBeInTheDocument()
-    const region = screen.getByRole('region', { name: 'Topics' })
+    const region = screen.getByRole('region', { name: 'Conversations' })
     for (const name of ['Clear selection', 'Restore 1', 'Delete Permanently 1', 'Done']) {
       expect(region).not.toContainElement(screen.getByRole('button', { name }))
     }
     await user.click(screen.getByRole('button', { name: 'Done' }))
-    expect(screen.getByRole('radio', { name: 'Topics' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Conversations' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.queryByRole('button', { name: 'Restore 1' })).not.toBeInTheDocument()
     await chooseCategory(user, 'Tasks')
     await user.click(screen.getByRole('button', { name: 'Batch manage' }))
@@ -425,7 +425,7 @@ describe('ArchiveSettings permanent-delete confirmation', () => {
       }) as never
     )
     render(<ArchiveSettings />)
-    await chooseCategory(user, i18n.language === 'zh-CN' ? '话题' : 'Topics')
+    await chooseCategory(user, i18n.language === 'zh-CN' ? '对话' : 'Conversations')
 
     await openFileDelete(user)
 
@@ -453,7 +453,7 @@ describe('ArchiveSettings permanent-delete confirmation', () => {
       return (options?.query?.entryIds ?? []).map((entryId) => ({ entryId, refCount: 0 }))
     })
     render(<ArchiveSettings />)
-    await chooseCategory(user, i18n.language === 'zh-CN' ? '话题' : 'Topics')
+    await chooseCategory(user, i18n.language === 'zh-CN' ? '对话' : 'Conversations')
 
     await openFileDelete(user)
 
@@ -475,7 +475,7 @@ describe('ArchiveSettings permanent-delete confirmation', () => {
       .mockResolvedValueOnce(mocks.fileItems.slice(0, 500).map(({ id }) => ({ entryId: id, refCount: 0 })))
       .mockRejectedValueOnce(new Error('second chunk unavailable'))
     render(<ArchiveSettings />)
-    await chooseCategory(user, i18n.language === 'zh-CN' ? '话题' : 'Topics')
+    await chooseCategory(user, i18n.language === 'zh-CN' ? '对话' : 'Conversations')
 
     await openFileDelete(user)
 
@@ -517,7 +517,7 @@ describe('ArchiveSettings permanent-delete confirmation', () => {
       }
     })
     render(<ArchiveSettings />)
-    await chooseCategory(user, i18n.language === 'zh-CN' ? '话题' : 'Topics')
+    await chooseCategory(user, i18n.language === 'zh-CN' ? '对话' : 'Conversations')
 
     await openFileDelete(user)
 
@@ -532,7 +532,7 @@ describe('ArchiveSettings permanent-delete confirmation', () => {
       .mockRejectedValueOnce(new Error('ref counts unavailable'))
       .mockResolvedValueOnce([{ entryId: FILE_ID, refCount: 0 }])
     render(<ArchiveSettings />)
-    await chooseCategory(user, i18n.language === 'zh-CN' ? '话题' : 'Topics')
+    await chooseCategory(user, i18n.language === 'zh-CN' ? '对话' : 'Conversations')
 
     await openFileDelete(user)
 
@@ -549,7 +549,7 @@ describe('ArchiveSettings permanent-delete confirmation', () => {
     let preview = 0
     mockReferenceReads({ counts: async () => [{ entryId: FILE_ID, refCount: preview++ === 0 ? 0 : 1 }] })
     render(<ArchiveSettings />)
-    await chooseCategory(user, i18n.language === 'zh-CN' ? '话题' : 'Topics')
+    await chooseCategory(user, i18n.language === 'zh-CN' ? '对话' : 'Conversations')
     await openFileDelete(user)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Permanently' })).toBeEnabled())
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -573,10 +573,10 @@ describe('ArchiveSettings permanent-delete confirmation', () => {
           : [{ entryId: FILE_ID, refCount: 3 }]
     })
     render(<ArchiveSettings />)
-    await chooseCategory(user, i18n.language === 'zh-CN' ? '话题' : 'Topics')
+    await chooseCategory(user, i18n.language === 'zh-CN' ? '对话' : 'Conversations')
     await openFileDelete(user)
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    await chooseCategory(user, 'Topics')
+    await chooseCategory(user, 'Conversations')
     await chooseCategory(user, 'Files')
     await user.click(screen.getByRole('button', { name: 'Open file permanent delete' }))
     expect(await screen.findByText(/1 file is still used by 3 records/)).toBeInTheDocument()

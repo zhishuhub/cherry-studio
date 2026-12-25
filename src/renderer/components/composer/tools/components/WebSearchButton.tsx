@@ -19,6 +19,7 @@ import { popup } from '@renderer/services/popup'
 import { toast } from '@renderer/services/toast'
 import { getWebSearchProviderIconRef } from '@renderer/utils/webSearchProviderMeta'
 import { resolveGatewayChatRoute } from '@shared/data/presets/gatewayChatRouting'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { Model } from '@shared/data/types/model'
 import { getEffectiveMcpMode } from '@shared/utils/mcp'
 import { resolveWebToolRoutes, type WebToolUnavailableReason } from '@shared/utils/provider'
@@ -184,7 +185,9 @@ const useWebSearchToolController = ({ assistantId, launcher, model: submittedMod
               })
             : t('chat.input.web_search.route.client', { provider: effectiveSearchProvider.name })
         : undefined
-  const tooltipTitle = disabledReason ?? routeHint ?? ariaLabel
+  // The Zhishu build has one search service; what matters to its users is that a search costs extra and stays on.
+  const zhishuHint = isZhishuManaged() ? t('zhishu.web_search.hint') : undefined
+  const tooltipTitle = disabledReason ?? zhishuHint ?? routeHint ?? ariaLabel
 
   const icon = useMemo(
     () => <WebSearchProviderIcon iconRef={providerIconRef} providerName={activeProviderName} />,

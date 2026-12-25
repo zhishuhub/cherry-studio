@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { cacheService } from '@data/CacheService'
 import { ShellTabBarActions } from '@renderer/components/layout/ShellTabBarActions'
+import { popup } from '@renderer/services/popup'
 import { DefaultSharedCache, DefaultUseCache } from '@shared/data/cache/cacheSchemas'
 
 import ZhishuUpdateCard from '../ZhishuUpdateCard'
@@ -103,7 +104,35 @@ describe('ZhishuUpdateCard', () => {
     expect(mocks.ipcRequest).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByRole('button', { name: 'zhishu.update.restart' }))
-    expect(mocks.ipcRequest).toHaveBeenCalledExactlyOnceWith('app.updater.quit_and_install')
+    await waitFor(() => expect(mocks.ipcRequest).toHaveBeenLastCalledWith('app.updater.quit_and_install'))
+    expect(popup.confirm).not.toHaveBeenCalled()
+  })
+
+  it('asks before a restart that would interrupt a task, and folds away when the user waits for it', async () => {
+    mocks.ipcRequest.mockImplementation(async (route: string) => route === 'zhishu.has_running_tasks')
+    vi.mocked(popup.confirm).mockResolvedValueOnce(false)
+    renderWindow()
+    finishDownload()
+
+    await userEvent.click(screen.getByRole('button', { name: 'zhishu.update.restart' }))
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
+    expect(popup.confirm).toHaveBeenCalledOnce()
+    expect(mocks.ipcRequest).not.toHaveBeenCalledWith('app.updater.quit_and_install')
+
+    await userEvent.click(screen.getByRole('button', { name: 'zhishu.update.pill_restart' }))
+    await userEvent.click(screen.getByRole('button', { name: 'zhishu.update.restart' }))
+    await waitFor(() => expect(mocks.ipcRequest).toHaveBeenLastCalledWith('app.updater.quit_and_install'))
+  })
+
+  it('updates all the same when it cannot be told whether tasks are running', async () => {
+    mocks.ipcRequest.mockImplementation(async (route: string) => {
+      if (route === 'zhishu.has_running_tasks') throw new Error('No answer')
+    })
+    renderWindow()
+    finishDownload()
+
+    await userEvent.click(screen.getByRole('button', { name: 'zhishu.update.restart' }))
+    await waitFor(() => expect(mocks.ipcRequest).toHaveBeenLastCalledWith('app.updater.quit_and_install'))
   })
 
   it('folds into a labelled tab bar button on "later" and comes back from it', async () => {

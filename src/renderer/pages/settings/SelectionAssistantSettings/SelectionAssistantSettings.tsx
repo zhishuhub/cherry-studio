@@ -263,6 +263,12 @@ const SelectionAssistantSettings: FC = () => {
                 </Tooltip>
               </RadioGroup>
             </SettingRow>
+            {/* The built-in list that keeps the toolbar out of them is not used with an allow list of one's own. */}
+            {isZhishuManaged() && isWin && triggerMode === 'selected' && filterMode !== 'whitelist' && (
+              <SettingDescription className={cn('mt-1', disabledLabelClassName)}>
+                {t('zhishu.selection.office_hint')}
+              </SettingDescription>
+            )}
             <SettingDivider className={settingsFlatDividerClassName} />
             <SettingRow>
               <SettingLabel>

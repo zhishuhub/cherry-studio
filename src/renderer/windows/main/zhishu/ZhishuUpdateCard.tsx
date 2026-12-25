@@ -8,6 +8,7 @@ import { useZhishuUpdateNotice } from '@renderer/hooks/useZhishuUpdateNotice'
 import { ipcApi } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
 import { openZhishuAppPage } from '@renderer/services/zhishuAppPage'
+import { confirmZhishuRestart } from '@renderer/services/zhishuRestart'
 import { isWin } from '@renderer/utils/platform'
 
 const logger = loggerService.withContext('ZhishuUpdateCard')
@@ -52,6 +53,11 @@ export default function ZhishuUpdateCard() {
   const restart = async () => {
     setRestarting(true)
     try {
+      if (!(await confirmZhishuRestart())) {
+        setRestarting(false)
+        setPostponed(true)
+        return
+      }
       await ipcApi.request('app.updater.quit_and_install')
     } catch (error) {
       logger.error('Installing the update failed', error as Error)

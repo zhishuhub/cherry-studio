@@ -46,7 +46,7 @@ const WebSearchSettings: FC = () => {
       <ToolSourceSettings />
       {featureSections.length > 0 && (
         <SettingGroup variant="plain" className={settingsFlatGroupClassName}>
-          <SettingTitle role="heading" aria-level={2}>
+          <SettingTitle id="setting-websearch-providers" className="scroll-mt-6" role="heading" aria-level={2}>
             {t('settings.tool.websearch.providers')}
           </SettingTitle>
           <SettingDivider className={settingsFlatDividerClassName} />

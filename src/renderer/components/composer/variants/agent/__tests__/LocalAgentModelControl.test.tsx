@@ -115,13 +115,13 @@ describe('local agent model persistence', () => {
     const props = { agent: antigravity, sessionId: 'session', disabled: false, side: 'top' } as const
     const { rerender } = render(<LocalAgentModelControl {...props} />)
     await user.click(screen.getByRole('button', { name: '选择模型' }))
-    expect(screen.getByText('会话连接后即可切换模型。')).toBeVisible()
+    expect(screen.getByText('连上后就能换模型。')).toBeVisible()
     rerender(<LocalAgentModelControl {...props} connecting />)
     expect(screen.getByText('加载中...')).toBeVisible()
     expect(screen.queryByRole('option')).not.toBeInTheDocument()
     rerender(<LocalAgentModelControl {...props} info={{ ...info, models: [], modelSelection: undefined }} />)
     expect(screen.getByText('加载中...')).toBeVisible()
-    expect(screen.queryByText('当前会话不支持切换模型。')).not.toBeInTheDocument()
+    expect(screen.queryByText('这个任务不能换模型。')).not.toBeInTheDocument()
     rerender(<LocalAgentModelControl {...props} info={info} />)
     await user.click(await screen.findByRole('option', { name: 'Second' }))
     await waitFor(() => expect(screen.queryByRole('option', { name: 'Second' })).not.toBeInTheDocument())
@@ -410,7 +410,7 @@ describe('local agent model persistence', () => {
       />
     )
     await user.click(screen.getByRole('button', { name: '选择模型' }))
-    expect(screen.getByText('当前会话仅提供正在使用的模型。')).toBeVisible()
+    expect(screen.getByText('这个任务只能用现在的模型。')).toBeVisible()
     expect(screen.getByRole('option', { name: 'First' })).toHaveAttribute('aria-disabled', 'true')
   })
 

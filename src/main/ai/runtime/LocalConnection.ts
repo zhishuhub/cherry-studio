@@ -11,6 +11,7 @@ import { agentSessionContextService } from '@data/services/AgentSessionContextSe
 import { agentSessionMessageService } from '@data/services/AgentSessionMessageService'
 import { agentSessionService } from '@data/services/AgentSessionService'
 import { toolApprovalRegistry, type DispatchDecision } from '@main/ai/toolApproval/ToolApprovalRegistry'
+import { zhishuAccountEpoch } from '@main/services/zhishu/zhishuAccountEpoch'
 import type { AgentSessionSlashCommand } from '@shared/ai/agentSessionSlashCommands'
 import {
   ElicitationFormSchema,
@@ -63,6 +64,8 @@ export abstract class LocalConnection implements AgentRuntimeConnection {
   }
   protected active = false
   protected closed = false
+  /** Zhishu build: the process holds this account's key, so another account needs a new one. */
+  private readonly accountEpoch = zhishuAccountEpoch()
   private closing?: Promise<void>
   private completeTurn?: () => void
   private turnDone: Promise<void> = Promise.resolve()
@@ -122,7 +125,7 @@ export abstract class LocalConnection implements AgentRuntimeConnection {
   }
 
   async reconcile({ headless = false }: { headless?: boolean } = {}): Promise<AgentRuntimeReconcileResult> {
-    if (headless !== this.headless) return 'rebuild'
+    if (headless !== this.headless || this.accountEpoch !== zhishuAccountEpoch()) return 'rebuild'
     const current = agentProviderService.getBinding(this.agentId)
     if (!current?.enabled) return this.active ? 'rebuild' : 'invalid'
     if (this.closed) return 'rebuild'

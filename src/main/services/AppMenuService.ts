@@ -10,7 +10,13 @@ import type { NativeCommandMenuItem, NativeMenuItem } from '@main/services/menu/
 import { toElectronMenuTemplate } from '@main/services/menu/adapters/nativeMenuAdapter'
 import { zhishuAccountService } from '@main/services/zhishu/ZhishuAccountService'
 import type { PreferenceShortcutType } from '@shared/data/preference/preferenceTypes'
-import { APP_DISPLAY_NAME, isZhishuManaged, ZHISHU_APP_KEY, ZHISHU_RELEASES_URL } from '@shared/data/presets/zhishu'
+import {
+  APP_DISPLAY_NAME,
+  isZhishuManaged,
+  ZHISHU_APP_KEY,
+  ZHISHU_MANUAL_PATH,
+  ZHISHU_RELEASES_URL
+} from '@shared/data/presets/zhishu'
 import type { SupportedPlatform } from '@shared/types/command'
 import {
   type CommandId,
@@ -244,8 +250,8 @@ export class AppMenuService extends BaseService {
   }
 
   /**
-   * Help in the Zhishu build: the account's site and this app's page there, where feedback is left. The menu is
-   * built before sign-in, so the site is read on click; before the first sign-in both open the releases page.
+   * Help in the Zhishu build: the account's site, the manual and this app's page there, where feedback is left. The
+   * menu is built before sign-in, so the site is read on click; before the first sign-in all open the releases page.
    */
   private zhishuHelpItems(): NativeMenuItem[] {
     const open = (path: string) => {
@@ -257,6 +263,7 @@ export class AppMenuService extends BaseService {
     }
     return [
       { type: 'custom', label: t('appMenu.website'), click: () => open('') },
+      { type: 'custom', label: t('appMenu.documentation'), click: () => open(ZHISHU_MANUAL_PATH) },
       { type: 'custom', label: t('appMenu.feedback'), click: () => open(`/apps/${ZHISHU_APP_KEY}`) }
     ]
   }

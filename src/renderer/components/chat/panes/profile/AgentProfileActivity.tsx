@@ -58,6 +58,12 @@ const SUGGESTION_COPY = {
     hint: 'chat.profile_pane.suggestions.knowledge.hint'
   }
 } as const
+/** Zhishu build: the briefing the scheduled task page offers too, asked for in the same words. */
+const ZHISHU_DAILY_COPY = {
+  label: 'zhishu.examples.task.briefing.title',
+  hint: SUGGESTION_COPY.daily.hint,
+  prompt: 'zhishu.examples.task.briefing.prompt'
+} as const
 
 const GITHUB_PATTERN = /github/i
 
@@ -268,7 +274,8 @@ function SuggestionsSection({
   const items: ProfileStarter[] =
     starters.status === 'unavailable'
       ? FALLBACK_SUGGESTIONS.map(({ id, kind }) => {
-          const copy: { label: string; hint: string; prompt?: string } = SUGGESTION_COPY[id]
+          const copy: { label: string; hint: string; prompt?: string } =
+            id === 'daily' && isZhishuManaged() ? ZHISHU_DAILY_COPY : SUGGESTION_COPY[id]
           return { kind, title: t(copy.label), hint: t(copy.hint), prompt: copy.prompt ? t(copy.prompt) : '' }
         })
       : starters.items

@@ -93,7 +93,7 @@ describe('installed agent translations', () => {
       }
     ]
     expect(localAgentConfigOptions(options, undefined, i18n.t)).toEqual([
-      { ...options[0], name: '模型', description: '选择当前会话使用的模型' },
+      { ...options[0], name: '模型', description: '选这个任务用的模型' },
       options[1]
     ])
   })
@@ -124,7 +124,7 @@ describe('installed agent translations', () => {
   it.each([
     ['code', 'The default agent. Executes tools based on configured permissions.', '编程', '根据配置的权限执行工具。'],
     ['Always Ask', 'Prompts for permission on first use of each tool', '始终询问', '首次使用每个工具时请求授权'],
-    ['Delegate', 'Permissions managed by parent session', '委派', '权限由父会话管理'],
+    ['Delegate', 'Permissions managed by parent session', '委派', '由上一级任务管理权限'],
     ['My custom mode', 'Project-specific behavior', 'My custom mode', 'Project-specific behavior']
   ])('translates known mode %s without changing native values', (name, description, label, detail) => {
     expect(
@@ -244,7 +244,7 @@ describe('installed agent translations', () => {
     }
     expect(localAgentModeOptions(mode, i18n.t).map((option) => option.name)).toEqual([
       '只读',
-      '工作区',
+      '只改文件夹里的',
       '完全访问（高风险）'
     ])
     expect(localAgentModeOptions(mode, i18n.getFixedT('en')).map((option) => option.name)).toEqual([

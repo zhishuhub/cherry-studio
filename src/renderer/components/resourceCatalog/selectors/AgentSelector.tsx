@@ -14,6 +14,7 @@ import { usePins } from '@renderer/hooks/usePins'
 import { toast } from '@renderer/services/toast'
 import type { AgentDetail, ResourceEditDialogTarget } from '@renderer/types/resourceCatalog'
 import { getAgentAvatarFromConfiguration, getAgentDescriptionForDisplay } from '@renderer/utils/agent'
+import { zhishuAgentHint } from '@renderer/utils/zhishuAgentHint'
 import { buildCreateAgentCommand } from '@shared/ai/agentCreateCommand'
 import { AGENTS_MAX_LIMIT } from '@shared/data/api/schemas/agents'
 
@@ -108,6 +109,7 @@ export function AgentSelector(props: AgentSelectorProps) {
           id: agent.id,
           name: agent.name,
           description: getAgentDescriptionForDisplay(agent, t),
+          hint: zhishuAgentHint(agent, t),
           icon: agent.localRuntime ? <LocalAgentIcon presetId={agent.localRuntime.presetId} size={20} /> : undefined,
           emoji: getAgentAvatarFromConfiguration(agent.configuration, undefined, agent.id),
           avatarSrc: agent.avatarSrc

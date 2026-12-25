@@ -189,13 +189,15 @@ export class ProxyService extends BaseService {
   async testConnection({
     mode,
     url,
-    bypassRules
+    bypassRules,
+    target = PROXY_TEST_TARGET
   }: {
     mode: ProxyMode
     url: string
     bypassRules: string
+    target?: string
   }): Promise<ProxyConnectionTestResult> {
-    const run = this.proxyTestQueue.then(() => this.runConnectionTest({ mode, url, bypassRules }))
+    const run = this.proxyTestQueue.then(() => this.runConnectionTest({ mode, url, bypassRules, target }))
     this.proxyTestQueue = run.then(
       () => undefined,
       () => undefined
@@ -206,18 +208,20 @@ export class ProxyService extends BaseService {
   private async runConnectionTest({
     mode,
     url,
-    bypassRules
+    bypassRules,
+    target
   }: {
     mode: ProxyMode
     url: string
     bypassRules: string
+    target: string
   }): Promise<ProxyConnectionTestResult> {
     if (mode === 'custom') {
       try {
         if (!url.trim()) throw new Error('Missing proxy URL')
         normalizeProxyEndpoint(url.trim())
       } catch {
-        return { target: PROXY_TEST_TARGET, route: 'proxy', success: false, error: 'invalid_config' }
+        return { target, route: 'proxy', success: false, error: 'invalid_config' }
       }
     }
 
@@ -228,7 +232,7 @@ export class ProxyService extends BaseService {
     try {
       await testSession.setProxy(config)
       await testSession.closeAllConnections()
-      const resolvedRoute = await testSession.resolveProxy(PROXY_TEST_TARGET)
+      const resolvedRoute = await testSession.resolveProxy(target)
       const candidates = resolvedRoute
         .split(';')
         .map((candidate) => candidate.trim().toUpperCase())
@@ -240,17 +244,17 @@ export class ProxyService extends BaseService {
         route = mode === 'custom' ? 'bypassed' : 'direct'
       }
 
-      const response = await testSession.fetch(PROXY_TEST_TARGET, {
+      const response = await testSession.fetch(target, {
         method: 'GET',
         signal: AbortSignal.timeout(PROXY_TEST_TIMEOUT_MS)
       })
       if (response.status === 407) {
-        return { target: PROXY_TEST_TARGET, route, success: false, error: 'authentication_required' }
+        return { target, route, success: false, error: 'authentication_required' }
       }
-      if (!response.ok) return { target: PROXY_TEST_TARGET, route, success: false, error: 'http_error' }
-      return { target: PROXY_TEST_TARGET, route, success: true }
+      if (!response.ok) return { target, route, success: false, error: 'http_error' }
+      return { target, route, success: true }
     } catch (error) {
-      return { target: PROXY_TEST_TARGET, route, success: false, error: classifyProxyTestError(error) }
+      return { target, route, success: false, error: classifyProxyTestError(error) }
     }
   }
 

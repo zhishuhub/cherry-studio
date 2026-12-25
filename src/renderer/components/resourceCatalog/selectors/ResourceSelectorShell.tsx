@@ -36,6 +36,8 @@ export type ResourceSelectorShellItem = {
   avatarSrc?: string
   icon?: ReactNode
   description?: string
+  /** A few words after the name, cut short before the name is. */
+  hint?: string
   groupId?: string
   groupName?: string
   disabled?: boolean
@@ -291,6 +293,7 @@ function ResourceSelectorOptionRowComponent<T extends ResourceSelectorShellItem>
         <span className="min-w-0 truncate" data-resource-selector-name={item.id}>
           {item.name}
         </span>
+        {item.hint && <span className="min-w-0 shrink-99 truncate text-muted-foreground">{item.hint}</span>}
       </ModelSelectorRow>
     </div>
   )

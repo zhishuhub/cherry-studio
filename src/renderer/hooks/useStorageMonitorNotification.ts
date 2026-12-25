@@ -4,6 +4,8 @@ import { useEffect, useRef } from 'react'
 import { useSharedCacheValue } from '@data/hooks/useCache'
 import { loggerService } from '@logger'
 import { toast } from '@renderer/services/toast'
+import { openZhishuDiskCleanup } from '@renderer/services/zhishuDiskCleanup'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 const logger = loggerService.withContext('useStorageMonitorNotification')
 
@@ -20,7 +22,10 @@ export function useStorageMonitorNotification(): void {
         description: t('settings.data.limit.appDataDiskQuotaDescription'),
         key: warningKey.current,
         timeout: 0,
-        title: t('settings.data.limit.appDataDiskQuota')
+        title: t('settings.data.limit.appDataDiskQuota'),
+        ...(isZhishuManaged() && {
+          action: { label: t('zhishu.error_action.free_disk_space'), onClick: openZhishuDiskCleanup }
+        })
       })
       logger.info('Low disk space, showing warning notification')
     } else if (health.level === 'ok' && warningKey.current) {

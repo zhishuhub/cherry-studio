@@ -7,6 +7,7 @@ import { getQuickPanelSearchAliases } from '@renderer/components/composer/quickP
 import { GENERATE_IMAGE_TOOLBAR_MANIFEST } from '@renderer/components/composer/tools/toolbarManifests'
 import { defineTool, type ToolLauncherApi } from '@renderer/components/composer/tools/types'
 import { useAssistant } from '@renderer/hooks/useAssistant'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 interface Props {
   assistantId: string
@@ -44,6 +45,8 @@ const useGenerateImageToolController = ({ assistantId, launcher }: Props) => {
         disabledReason,
         active: enabled,
         disabled: isDisabled,
+        // On by default there: a lit picture button reads as "draw", but a click would switch drawing off.
+        ...(isZhishuManaged() && { showInActiveControls: false }),
         action: handleToggle
       }
     ])

@@ -9,6 +9,7 @@ import { publishBackupResult } from '@main/services/backupNotifications'
 import { isSameOrInside } from '@main/utils/file'
 import { hasWritePermission, untildify } from '@main/utils/legacyFile'
 import type { UnifiedPreferenceKeyType } from '@shared/data/preference/preferenceTypes'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import {
   AUTO_BACKUP_TYPES,
   BACKUP_WEBDAV_TOO_LARGE_ERROR_CODE,
@@ -667,7 +668,12 @@ export class AutoBackupService extends BaseService {
 
   private emit(event: AutoBackupEventInput): void {
     if (!this.active) return
-    if (event.status === 'succeeded' || event.status === 'warning' || event.status === 'failed') {
+    // The Zhishu build backs up daily for people who never open these settings: only a problem is worth a notice.
+    if (
+      (event.status === 'succeeded' && !isZhishuManaged()) ||
+      event.status === 'warning' ||
+      event.status === 'failed'
+    ) {
       publishBackupResult(`backup:auto:${event.type}:${event.timestamp}`, event.status, event.timestamp)
     }
     const emittedEvent = { ...event, id: ++this.nextEventId }

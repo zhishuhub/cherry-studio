@@ -17,6 +17,8 @@ import { useAppUpdateState } from '@renderer/hooks/useAppUpdateState'
 import { ipcApi } from '@renderer/ipc'
 import { createPopup, type PopupInjectedProps } from '@renderer/services/popup'
 import { toast } from '@renderer/services/toast'
+import { confirmZhishuRestart } from '@renderer/services/zhishuRestart'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { UpgradeReleaseNotes } from './UpgradeReleaseNotes'
 
@@ -41,6 +43,10 @@ const PopupContainer: React.FC<Props> = ({ releaseInfo, open, resolve }) => {
   const handleInstall = async () => {
     setIsInstalling(true)
     try {
+      if (isZhishuManaged() && !(await confirmZhishuRestart())) {
+        setIsInstalling(false)
+        return
+      }
       // [v2] Removed: Redux persistor flush is no longer needed after v2 data refactoring
       // await handleSaveData()
       await ipcApi.request('app.updater.quit_and_install')

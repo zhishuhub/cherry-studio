@@ -1,7 +1,7 @@
 import { getToolName, isToolUIPart } from 'ai'
 import type { TFunction } from 'i18next'
 import { ChevronDown } from 'lucide-react'
-import { type MouseEvent, useCallback, useId, useMemo, useState } from 'react'
+import { type MouseEvent, type ReactNode, use, useCallback, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { extractCanonicalWrittenPaths } from '@cherrystudio/agent-runtime/tools'
@@ -21,6 +21,7 @@ import {
   matchesCherryServer,
   stripCherryBuiltinPrefixes
 } from '@shared/ai/tools/cherryToolIdentity'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { CherryMessagePart } from '@shared/data/types/message'
 import type { ExternalOpenTarget } from '@shared/types/externalApp'
 import { AbsoluteFilePathSchema } from '@shared/types/file'
@@ -29,12 +30,14 @@ import { archiveExts, createFilePathHandle, getFileTypeByExt } from '@shared/uti
 import { useOptionalMessageListActions } from '../../MessageListProvider'
 import { projectToolCall } from '../model/projectToolCall'
 import type { ToolCallView } from '../model/toolCallView'
+import { ZhishuListedArtifactsContext } from './zhishuListedArtifacts'
+import { ZhishuSaveToDesktopButton } from './ZhishuSaveToDesktopButton'
 
 const FILE_MANAGER_TARGET = { id: 'file_manager', kind: 'file_manager' } satisfies ExternalOpenTarget
 
 export type ReportArtifactsToolResponse = ToolCallView
 
-interface ReportArtifactView {
+export interface ReportArtifactView {
   path: string
   description?: string
 }
@@ -298,7 +301,7 @@ function ReportArtifactFileCard({ artifact }: { artifact: ReportArtifactView }) 
       items.push({
         type: 'command',
         id: 'artifact.copy-path',
-        label: t('common.copy'),
+        label: t(isZhishuManaged() ? 'zhishu.task_files.copy_path' : 'common.copy'),
         run: handleCopyPath
       })
     }
@@ -349,6 +352,9 @@ function ReportArtifactFileCard({ artifact }: { artifact: ReportArtifactView }) 
           </span>
         </span>
       </button>
+      {isZhishuManaged() && hasAbsoluteTargetPath && (
+        <ZhishuSaveToDesktopButton path={targetPath} fileName={fileName} />
+      )}
       {hasOpenActions && (
         <CommandPopupMenu
           key={artifact.path}
@@ -406,21 +412,41 @@ export function MessageReportArtifacts({
 }) {
   const { t } = useTranslation()
   const actions = useOptionalMessageListActions()
-  const outputs = useMemo(() => getReportArtifactsViewModel(toolResponses), [toolResponses])
+  const listedElsewhere = use(ZhishuListedArtifactsContext)
+  const listedCallIds = listedElsewhere?.callIds
+  const outputs = useMemo(
+    () => getReportArtifactsViewModel(toolResponses.filter((view) => !listedCallIds?.has(view.identity.toolCallId))),
+    [listedCallIds, toolResponses]
+  )
   const reportedPaths = new Set(outputs?.artifacts.map((file) => file.path))
   // When host diff review is active, AgentTurnDiffBar owns the per-turn file-change summary.
-  const changedFiles = actions?.openDiffReview
-    ? []
-    : changedPaths.filter((path) => !reportedPaths.has(path)).map((path) => ({ path }))
+  const changedFiles =
+    actions?.openDiffReview || listedElsewhere?.replacesFileChanges
+      ? []
+      : changedPaths.filter((path) => !reportedPaths.has(path)).map((path) => ({ path }))
   return (
     <>
-      {outputs && <MessageFileCards files={outputs.artifacts} label={t('chat.profile_pane.tabs.outputs')} />}
+      {outputs && (
+        <MessageFileCards
+          files={outputs.artifacts}
+          label={t(isZhishuManaged() ? 'zhishu.task_files.made' : 'chat.profile_pane.tabs.outputs')}
+        />
+      )}
       {changedFiles.length > 0 && <MessageFileCards files={changedFiles} label={t('chat.artifacts.file_changes')} />}
     </>
   )
 }
 
-function MessageFileCards({ files, label }: { files: readonly ReportArtifactView[]; label: string }) {
+export function MessageFileCards({
+  files,
+  label,
+  action
+}: {
+  files: readonly ReportArtifactView[]
+  label: string
+  /** Shown at the end of the label's line. */
+  action?: ReactNode
+}) {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const listId = useId()
@@ -430,9 +456,12 @@ function MessageFileCards({ files, label }: { files: readonly ReportArtifactView
 
   return (
     <section aria-labelledby={labelId} className="my-1 flex w-full flex-col gap-1.5">
-      <p id={labelId} className="font-medium text-muted-foreground">
-        {label}
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p id={labelId} className="font-medium text-muted-foreground">
+          {label}
+        </p>
+        {action}
+      </div>
       <div id={listId} className="flex min-w-0 flex-col gap-1.5">
         {visibleFiles.map((artifact) => (
           <ReportArtifactFileCard key={artifact.path} artifact={artifact} />

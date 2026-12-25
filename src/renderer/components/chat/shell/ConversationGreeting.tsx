@@ -16,6 +16,8 @@ export interface ConversationGreetingProps {
   fallbackEmoji?: string
   profileName?: string
   title: string
+  /** Shown below the title. */
+  children?: ReactNode
 }
 
 /**
@@ -31,7 +33,8 @@ export function ConversationGreeting({
   avatarIcon,
   fallbackEmoji,
   profileName,
-  title
+  title,
+  children
 }: ConversationGreetingProps) {
   const { t } = useTranslation()
   const inset = useChatBottomOverlayInset()
@@ -74,6 +77,7 @@ export function ConversationGreeting({
         avatarContent
       )}
       <h2 className="m-0 text-lg font-medium text-foreground">{title}</h2>
+      {children}
     </div>
   )
 }

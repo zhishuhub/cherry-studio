@@ -8,6 +8,7 @@ import type {
   AiUsageRecordStatsResponse,
   AiUsageRecordTimelineBucket
 } from '@shared/data/api/schemas/aiUsageRecords'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { Currency } from '@shared/data/types/model'
 import { CURRENCY } from '@shared/data/types/model'
 
@@ -73,6 +74,11 @@ export const GROUP_BY_LABEL_KEYS: Record<GroupByKey, string> = {
   model: 'settings.usage.groupBy.model',
   apiKey: 'settings.usage.groupBy.apiKey',
   source: 'settings.usage.groupBy.source'
+}
+
+/** Zhishu build: every request goes through the one account, so one row per provider or key says nothing. */
+export function isGroupByOffered(key: GroupByKey): boolean {
+  return !isZhishuManaged() || key === 'model' || key === 'source'
 }
 
 export const METRIC_LABEL_KEYS: Record<UsageMetricKey, string> = {

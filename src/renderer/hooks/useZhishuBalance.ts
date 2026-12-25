@@ -17,7 +17,8 @@ export function useZhishuBalance({ spend: withSpend = false }: { spend?: boolean
     revalidateOnReconnect: false
   })
   const loggedIn = status?.loggedIn === true
-  // Spending changes the balance while the app is open; coming back to the window reads it again.
+  // Spending changes the balance while the app is open: main sends it after every answer (see ZhishuBalanceWatcher),
+  // and coming back to the window reads it again. A failed read keeps the last one.
   const balance = useSWR(loggedIn ? 'zhishu/balance' : null, () => ipcApi.request('zhishu.get_balance'))
   const spend = useSWR(loggedIn && withSpend ? 'zhishu/spend' : null, () => ipcApi.request('zhishu.get_spend'))
   const { mutate: mutateBalance } = balance

@@ -35,6 +35,7 @@ import type { NativeFileSupport } from '@main/ai/runtime/aiSdk'
 import { surrogateSafeEnd } from '@main/ai/utils/textPaging'
 import { READ_FILE_PAGE_SIZE } from '@shared/ai/builtinTools'
 import { openAIResponsesAudioRejection } from '@shared/ai/nativeAudio'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { FileUIPart } from '@shared/data/types/message'
 import { readCherryMeta } from '@shared/data/types/uiParts'
 import { FILE_TYPE, type FileType } from '@shared/types/file'
@@ -45,6 +46,7 @@ import { extractDocumentText, noExtractableTextNote } from './attachmentTextExtr
 import { runAttachmentWorker } from './attachmentWorkerClient'
 import { collectComposerFileTokenIds, isActiveManagedFilePart } from './composerFileParts'
 import { materializeNativeFilePart } from './fileProcessor'
+import { zhishuBmpNote } from './zhishuBmpImage'
 
 const logger = loggerService.withContext('ai:attachmentRouting')
 
@@ -221,7 +223,8 @@ function audioOmission(part: FileUIPart, support: NativeFileSupport): { type: 't
 async function prepareChatMessage<T extends UIMessage>(
   message: T,
   ctx: PrepareChatContext,
-  pending: PendingInline[]
+  pending: PendingInline[],
+  omitUnreadableImages: boolean
 ): Promise<T> {
   if (!message.parts?.length) return message
 
@@ -230,7 +233,9 @@ async function prepareChatMessage<T extends UIMessage>(
   const inlineNative = async (part: FileUIPart): Promise<boolean> => {
     const inlined = await materializeNativeFilePart(part)
     if (!inlined) return false
-    kept.push(audioOmission(inlined, ctx.nativeSupport) ?? inlined)
+    // A caller that forwards paths keeps the file: its agent can convert the image itself.
+    const bmpNote = ctx.keepUnroutableFileParts ? undefined : zhishuBmpNote(inlined)
+    kept.push(bmpNote ?? audioOmission(inlined, ctx.nativeSupport) ?? inlined)
     return true
   }
 
@@ -257,7 +262,7 @@ async function prepareChatMessage<T extends UIMessage>(
             text: `[${rejectedKind} attachment omitted: this model does not accept ${rejectedKind} input]`
           })
         } else {
-          kept.push(audioOmission(inlined, ctx.nativeSupport) ?? inlined)
+          kept.push(zhishuBmpNote(inlined) ?? audioOmission(inlined, ctx.nativeSupport) ?? inlined)
         }
       }
       continue
@@ -300,7 +305,7 @@ async function prepareChatMessage<T extends UIMessage>(
       // models can explicitly enable Vision.
       if (fileType === FILE_TYPE.IMAGE) {
         const outcome = await ocrNonVisionImage(fileEntryId, ctx.signal)
-        if (outcome.kind === 'empty') {
+        if (outcome.kind === 'empty' || (outcome.kind === 'failed' && omitUnreadableImages)) {
           logger.warn('Non-vision image has no readable text; omitting', {
             messageId: message.id,
             displayName,
@@ -356,7 +361,11 @@ export async function prepareChatMessages<T extends UIMessage = UIMessage>(
   ctx: PrepareChatContext
 ): Promise<T[]> {
   const pending: PendingInline[] = []
-  const prepared = await Promise.all(messages.map((message) => prepareChatMessage(message, ctx, pending)))
+  // Zhishu build: an old image must not fail every later message; the one just sent still reports the failure.
+  const latest = isZhishuManaged() ? messages.findLastIndex(({ role }) => role === 'user') : 0
+  const prepared = await Promise.all(
+    messages.map((message, index) => prepareChatMessage(message, ctx, pending, index < latest))
+  )
   await applyInlineCaps(pending, ctx)
   return prepared
 }

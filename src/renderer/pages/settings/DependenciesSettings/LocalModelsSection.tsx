@@ -22,6 +22,7 @@ import {
   settingsFlatFieldClassName,
   settingsFlatGroupClassName
 } from '@renderer/pages/settings/settingsStyles'
+import { usefulLocalModels } from '@renderer/pages/settings/ZhishuSettings/zhishuLocalModels'
 import { popup } from '@renderer/services/popup'
 import { cn } from '@renderer/utils/style'
 import type { LocalModelBundleId, LocalModelCapability, LocalModelStatus } from '@shared/data/presets/localModel'
@@ -272,8 +273,9 @@ const LocalModelsSection: FC = () => {
       .catch((error) => logger.warn('Failed to detect local inference hardware acceleration', error as Error))
     void ipcApi
       .request('local_model.list')
-      .then((result) => {
-        if (mounted) setModels(result.models)
+      .then((result) => usefulLocalModels(result.models))
+      .then((useful) => {
+        if (mounted) setModels(useful)
       })
       .catch((error) => logger.warn('Failed to list local models', error as Error))
     return () => {

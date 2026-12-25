@@ -56,7 +56,7 @@ module.exports = {
     uninstallDisplayName: '智枢工作台',
     // 2052 = Simplified Chinese installer pages
     language: '2052',
-    // Same checks as upstream; the wrong-architecture message points at the app page on the Zhishu site.
+    // Same checks as upstream with Chinese messages; none of them names a website, as the installer serves several.
     include: 'build/zhishu-nsis-installer.nsh',
     differentialPackage: false
   },

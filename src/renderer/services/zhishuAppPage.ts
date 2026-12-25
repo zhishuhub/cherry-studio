@@ -1,6 +1,6 @@
 import { ipcApi } from '@renderer/ipc'
 import { openExternalWebsite } from '@renderer/services/website'
-import { ZHISHU_APP_KEY } from '@shared/data/presets/zhishu'
+import { ZHISHU_APP_KEY, ZHISHU_MANUAL_PATH } from '@shared/data/presets/zhishu'
 
 async function openSitePage(path: string): Promise<void> {
   const { site } = await ipcApi.request('zhishu.get_status', { verify: false })
@@ -12,9 +12,19 @@ export function openZhishuAppPage(): Promise<void> {
   return openSitePage(`/apps/${ZHISHU_APP_KEY}`)
 }
 
+/** Opens the user manual on the signed-in site. */
+export function openZhishuManual(): Promise<void> {
+  return openSitePage(ZHISHU_MANUAL_PATH)
+}
+
 /** Opens the wallet page on the signed-in site, where users top up their balance. */
 export function openZhishuWalletPage(): Promise<void> {
   return openSitePage('/wallet')
+}
+
+/** Opens the keys page on the signed-in site, where the spending limit is raised and other computers are signed out. */
+export function openZhishuKeysPage(): Promise<void> {
+  return openSitePage('/keys')
 }
 
 /** Top-up: the wallet page on the account's own site (paid there, not in the app). */

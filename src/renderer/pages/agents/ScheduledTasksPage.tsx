@@ -22,10 +22,13 @@ import { isEmoji } from '@renderer/utils/naming'
 import { cn } from '@renderer/utils/style'
 import type { AgentTaskRunListItem } from '@shared/data/api/schemas/agents'
 import type { AgentTaskRunFilter } from '@shared/data/api/schemas/agentTaskRuns'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { RunProcessDialog, TaskRunIndicator } from './components/ScheduledTaskRuns'
 import { ScheduledTaskGroup } from './components/ScheduledTaskSidebar'
 import { RecentRunsFilter, RecentRunsView, TaskDetailActions, TaskDetailView } from './components/ScheduledTaskViews'
+import { ZhishuAutostartPrompt } from './components/ZhishuAutostartPrompt'
+import { ZhishuTaskExamples } from './components/ZhishuTaskExamples'
 
 const AgentConversation = lazy(() => import('./AgentConversation'))
 const SelectableTaskFormDialog = lazy(() =>
@@ -253,7 +256,19 @@ export default function ScheduledTasksPage() {
   const toggle = (
     <ConversationSidebarToggleButton sidebarOpen={shell.shellPaneOpen} onSidebarToggle={shell.toggleShellPane} />
   )
+  // Zhishu build: nothing has ever been scheduled, and that is known rather than still loading or failed.
+  const showTaskExamples =
+    isZhishuManaged() &&
+    [active, paused, completed].every((source) => !source.isLoading && !source.error && source.total === 0) &&
+    filter === 'all' &&
+    !recent.isLoading &&
+    !recent.error &&
+    recent.runs.length === 0
   const toolbarClass = 'flex min-h-(--navbar-height) flex-wrap items-center gap-2 px-3 py-1.5'
+  // Zhishu build: what a task costs, and that a missed run is made up, on a line of its own under the title.
+  const costHint = isZhishuManaged() && allTasks.length > 0 && (
+    <p className="w-full px-1 text-xs text-muted-foreground">{t('zhishu.tasks.cost_hint')}</p>
+  )
   let toolbar: ReactNode
   let center: ReactNode
   if (mode === 'recent') {
@@ -261,10 +276,13 @@ export default function ScheduledTasksPage() {
       <div className={toolbarClass}>
         {toggle}
         <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{t('scheduledTasks.recent.title')}</h1>
-        <RecentRunsFilter value={filter} onChange={setFilter} />
+        {!showTaskExamples && <RecentRunsFilter value={filter} onChange={setFilter} />}
+        {costHint}
       </div>
     )
-    center = (
+    center = showTaskExamples ? (
+      <ZhishuTaskExamples />
+    ) : (
       <RecentRunsView
         runs={recent.runs}
         upcoming={upcoming}
@@ -288,6 +306,7 @@ export default function ScheduledTasksPage() {
             onDeleted={() => handleTaskDeleted(selectedTask.id)}
           />
         )}
+        {costHint}
       </div>
     )
     center = selectedTask ? (
@@ -373,6 +392,7 @@ export default function ScheduledTasksPage() {
         }
       />
       <RunProcessDialog run={processRun} onClose={() => setProcessRun(null)} />
+      {isZhishuManaged() && <ZhishuAutostartPrompt />}
       {createOpen !== undefined && (
         <Suspense fallback={<p role="status">{t('common.loading')}</p>}>
           <SelectableTaskFormDialog

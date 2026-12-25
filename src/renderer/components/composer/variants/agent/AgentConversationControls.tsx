@@ -1,4 +1,4 @@
-import { Bot, ChevronDown, CircleSlash, Sparkles, TriangleAlert, X } from 'lucide-react'
+import { Bot, ChevronDown, CircleSlash, Folder, Sparkles, TriangleAlert, X } from 'lucide-react'
 import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -17,6 +17,7 @@ import { getProviderDisplayNameById } from '@renderer/utils/naming'
 import { cn } from '@renderer/utils/style'
 import type { LocalAgentSessionView } from '@shared/ai/localAgent'
 import type { AgentWorkspaceEntity } from '@shared/data/api/schemas/agentWorkspaces'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import type { AgentEntity } from '@shared/data/types/agent'
 import type { Model } from '@shared/data/types/model'
 
@@ -376,9 +377,15 @@ export function WorkspaceControl({
   const iconWrapClass = 'size-4'
   const labelMaxWidthClass = compact ? 'max-w-48' : 'max-w-40'
   const selectorValue = isSystemWorkspace ? null : workspaceId
-  const workspaceLabel = isSystemWorkspace
+  // Zhishu build: an unused button says what it is for ("Choose a folder"). Once the task has started there is nothing
+  // left to choose, so it says how things are instead of reading like an option.
+  const NoWorkspaceIcon = isZhishuManaged() ? Folder : CircleSlash
+  const noWorkspaceLabel = !isZhishuManaged()
     ? t('agent.session.workspace_selector.no_project')
-    : (workspace?.name ?? selectWorkspaceLabel)
+    : onWorkspaceChange
+      ? selectWorkspaceLabel
+      : t('agent.session.group.no_workdir')
+  const workspaceLabel = isSystemWorkspace ? noWorkspaceLabel : (workspace?.name ?? selectWorkspaceLabel)
   const canQuickClearWorkspace = Boolean(onWorkspaceChange && workspace && !iconOnly)
   if (!onWorkspaceChange && workspace?.type === 'user' && workspace.path) {
     const openButtonContent = (
@@ -446,7 +453,7 @@ export function WorkspaceControl({
       {hasWarning ? (
         <TriangleAlert size={iconSize} style={{ width: iconSize, height: iconSize }} aria-hidden />
       ) : isSystemWorkspace ? (
-        <CircleSlash
+        <NoWorkspaceIcon
           size={iconSize}
           style={{ width: iconSize, height: iconSize }}
           aria-hidden

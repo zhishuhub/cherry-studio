@@ -57,9 +57,11 @@ export function useZhishuCheckin() {
       void mutate('zhishu/balance')
     } catch (error) {
       logger.warn('Zhishu check-in failed', error as Error)
-      const tooMany = error instanceof IpcError && error.code === zhishuErrorCodes.TOO_MANY_ATTEMPTS
-      const fallback = t(tooMany ? 'zhishu.error.too_many' : 'zhishu.error.network')
-      toast.error((error instanceof Error && error.message) || fallback)
+      const code = error instanceof IpcError ? error.code : ''
+      let fallback = 'zhishu.error.network'
+      if (code === zhishuErrorCodes.TOO_MANY_ATTEMPTS) fallback = 'zhishu.error.too_many'
+      if (code === zhishuErrorCodes.SIGNED_OUT) fallback = 'zhishu.error.signed_out'
+      toast.error((error instanceof Error && error.message) || t(fallback))
       void mutateCheckin()
     } finally {
       setSigning(false)

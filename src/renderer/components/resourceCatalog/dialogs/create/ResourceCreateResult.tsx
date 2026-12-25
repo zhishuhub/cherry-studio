@@ -16,6 +16,7 @@ import { useInstalledSkills } from '@renderer/hooks/useSkills'
 import { permissionModeCards } from '@renderer/utils/agent'
 import { isAgentMcpToolDisabled } from '@shared/ai/tools/cherryToolIdentity'
 import { isQrLoginChannel } from '@shared/data/api/schemas/agentChannels'
+import { isZhishuManaged } from '@shared/data/presets/zhishu'
 
 import { getAgentBuiltinTools } from '../components/builtinTools'
 import type { ResourceCreateWizardFormValues, ResourceCreateWizardKind, ResourceCreateWizardValues } from './types'
@@ -360,9 +361,11 @@ export function ResourceCreateResultView({
               isAgent ? t('library.config.dialogs.create.result.empty.not_bound') : notAdded
             )}
           </SummaryRow>
-          <SummaryRow label={t('library.config.dialogs.create.step.knowledge')}>
-            {namesOf(bases, values.knowledgeBaseIds, t('library.config.dialogs.create.result.empty.not_linked'))}
-          </SummaryRow>
+          {isZhishuManaged() ? null : (
+            <SummaryRow label={t('library.config.dialogs.create.step.knowledge')}>
+              {namesOf(bases, values.knowledgeBaseIds, t('library.config.dialogs.create.result.empty.not_linked'))}
+            </SummaryRow>
+          )}
           {isAgent ? (
             <SummaryRow label={t('settings.channels.title')}>
               <ChannelsSummary agentId={created.id} />

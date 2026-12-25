@@ -34,6 +34,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup()
+  vi.stubGlobal('__ZHISHU_MANAGED__', false)
   mockUseQuery.mockImplementation(defaultQuery)
 })
 
@@ -50,6 +51,14 @@ describe('deleting a scheduled task', () => {
     await user.click(screen.getByRole('button', { name: 'Delete' }))
 
     expect(onConfirm).toHaveBeenCalledWith({ deleteConversations: true })
+  })
+
+  // The conversations move to the archive; "delete" said the opposite, next to a task that really is deleted.
+  it('says in the Zhishu build that the results are archived', () => {
+    vi.stubGlobal('__ZHISHU_MANAGED__', true)
+    serveCount(2)
+    renderDialog()
+    expect(screen.getByRole('checkbox', { name: 'Also archive its 2 result records' })).not.toBeChecked()
   })
 
   it('keeps conversations by default and hides the option when there are none', async () => {

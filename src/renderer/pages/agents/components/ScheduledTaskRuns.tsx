@@ -22,6 +22,8 @@ import { cn } from '@renderer/utils/style'
 import type { AgentTaskRunListItem, ScheduledTaskListItem } from '@shared/data/api/schemas/agents'
 import { AGENT_TASK_RUN_COALESCED_REASON } from '@shared/data/api/schemas/agentTaskRuns'
 
+import { zhishuTaskRunDetail } from './zhishuTaskRunDetail'
+
 type RunTone = 'info' | 'warning' | 'success' | 'error' | 'muted'
 
 const TONE_CLASS: Record<RunTone, string> = {
@@ -98,6 +100,8 @@ function presentRunDetail(run: AgentTaskRunListItem, t: TFunction): string | nul
   if (run.status === 'coalesced' || run.reasonCode === AGENT_TASK_RUN_COALESCED_REASON) {
     return t('scheduledTasks.run.coalescedReason')
   }
+  const zhishuDetail = zhishuTaskRunDetail(run, t)
+  if (zhishuDetail) return zhishuDetail
   if (run.result != null || !run.error) return run.result ?? null
   // Raw provider bodies stay in the process dialog; the row names the cause in the UI language.
   const error = { name: null, message: run.error, stack: null }

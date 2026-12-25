@@ -1,4 +1,4 @@
-import { Check, Copy, Download, ExternalLink, Loader2, Sparkles } from 'lucide-react'
+import { ArrowRight, Check, Copy, Download, ExternalLink, Loader2, Sparkles } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
@@ -6,14 +6,20 @@ import useSWR from 'swr'
 import { Badge, Button, Dialog, Input, ScrollArea } from '@cherrystudio/ui'
 import { dataApiService } from '@data/DataApiService'
 import { loggerService } from '@logger'
+import { requestComposerPrefill } from '@renderer/components/composer/variants/shared/useComposerPrefill'
 import { McpLogo } from '@renderer/components/icons/SvgIcon'
 import { ResourceCatalogSearchInput } from '@renderer/components/resourceCatalog/ResourceCatalogSearchInput'
 import { useMcpServers } from '@renderer/hooks/useMcpServer'
+import { useSkillLauncher } from '@renderer/hooks/useSkillLauncher'
 import { useInstalledSkills, useSkillInstall } from '@renderer/hooks/useSkills'
 import { ipcApi } from '@renderer/ipc'
+import { openRoute } from '@renderer/services/mainWindowNavigation'
 import { toast } from '@renderer/services/toast'
 import { openExternalWebsite } from '@renderer/services/website'
+import { rememberZhishuSkillExample } from '@renderer/services/zhishuSkillExample'
+import { buildAgentSessionTopicId } from '@shared/ai/agentSessionTopic'
 import { BUILTIN_AGENT_ROLE } from '@shared/ai/builtinAgent'
+import type { InstalledSkill } from '@shared/data/types/agent'
 import type { ZhishuSkillCard } from '@shared/ipc/schemas/zhishu'
 import { zhishuSkillTargets } from '@shared/utils/zhishuSkillCard'
 
@@ -29,6 +35,7 @@ import {
   MarketplaceLoadState
 } from './MarketplaceComponents'
 import { buildMcpServer, fillInputs, mcpServerTemplate, missingInputs } from './zhishuSkillInstall'
+import { installedCardSkill, type ZhishuTryTarget } from './zhishuSkillTry'
 
 const logger = loggerService.withContext('ZhishuSkillSquare')
 
@@ -56,6 +63,7 @@ export default function ZhishuSkillSquare() {
   const [selected, setSelected] = useState<ZhishuSkillCard | null>(null)
   const { skills } = useInstalledSkills()
   const { mcpServers } = useMcpServers()
+  const launchSkill = useSkillLauncher()
 
   const categoryNames = useMemo(
     () => new Map((catalog.data?.categories ?? []).map(({ id, name }) => [id, name])),
@@ -73,15 +81,34 @@ export default function ZhishuSkillSquare() {
     )
   }, [catalog.data, category, query])
 
-  const isInstalled = (card: ZhishuSkillCard) => {
-    if (card.kind === 'mcp') return mcpServers.some((server) => server.name === card.configuration_name)
-    const targets = zhishuSkillTargets(card)
-    return (
-      targets.length > 0 &&
-      targets.every((target) =>
-        skills.some((skill) => skill.sourceUrl === target.sourceUrl || skill.folderName === target.folderName)
-      )
-    )
+  /** What to try an installed card with; undefined while it is not installed. */
+  const tryTargetOf = (card: ZhishuSkillCard): ZhishuTryTarget | undefined => {
+    if (card.kind === 'mcp') {
+      const server = mcpServers.find(({ name }) => name === card.configuration_name)
+      return server && { kind: 'mcp', serverId: server.id }
+    }
+    const skill = installedCardSkill(card, skills)
+    return skill && { kind: 'skill', skill }
+  }
+
+  // Opens a new task with the card's example typed in; the user sends it, so a try never spends money by itself.
+  const tryCard = async (card: ZhishuSkillCard, target: ZhishuTryTarget) => {
+    setSelected(null)
+    if (target.kind === 'skill') {
+      rememberZhishuSkillExample(target.skill.id, card.example)
+      await launchSkill(target.skill)
+      return
+    }
+    try {
+      const { sessionId } = await ipcApi.request('ai.agent.assistant_session.create', {})
+      await addToZhishuAssistant(target.serverId)
+      const example = card.example?.trim()
+      if (example) requestComposerPrefill(buildAgentSessionTopicId(sessionId), example)
+      openRoute('/app/agents', { sessionId })
+    } catch (error) {
+      logger.error('Opening a task to try an MCP tool failed', error as Error, { cardId: card.id })
+      toast.error(t('settings.skills.launchFailed', { name: card.title }))
+    }
   }
 
   return (
@@ -116,7 +143,7 @@ export default function ZhishuSkillSquare() {
                 description={card.highlight || card.summary}
                 icon={<CardIcon card={card} />}
                 onOpen={() => setSelected(card)}
-                action={isInstalled(card) ? <Check className="size-4 shrink-0 text-muted-foreground" /> : null}>
+                action={tryTargetOf(card) ? <Check className="size-4 shrink-0 text-muted-foreground" /> : null}>
                 <CardBadges card={card} />
               </MarketplaceCard>
             )}
@@ -127,7 +154,8 @@ export default function ZhishuSkillSquare() {
         <ZhishuSkillDetail
           card={selected}
           categoryName={categoryNames.get(selected.category) ?? selected.category}
-          installed={isInstalled(selected)}
+          tryTarget={tryTargetOf(selected)}
+          onTry={(target) => void tryCard(selected, target)}
           onClose={() => setSelected(null)}
         />
       ) : null}
@@ -160,12 +188,15 @@ function CardBadges({ card }: { card: ZhishuSkillCard }) {
 function ZhishuSkillDetail({
   card,
   categoryName,
-  installed,
+  tryTarget,
+  onTry,
   onClose
 }: {
   card: ZhishuSkillCard
   categoryName: string
-  installed: boolean
+  /** Set once the card is installed. */
+  tryTarget: ZhishuTryTarget | undefined
+  onTry: (target: ZhishuTryTarget) => void
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -190,17 +221,29 @@ function ZhishuSkillDetail({
     }
     setBusy(true)
     try {
+      let target: ZhishuTryTarget | undefined
       if (skillTargets.length) {
-        for (const target of skillTargets) {
-          const { error } = await install(target.installSource)
+        const newSkills: InstalledSkill[] = []
+        for (const { installSource } of skillTargets) {
+          const { skill, error } = await install(installSource)
           if (error) throw new Error(error)
+          if (skill) newSkills.push(skill)
         }
+        const skill = installedCardSkill(card, newSkills) ?? newSkills[0]
+        if (skill) target = { kind: 'skill', skill }
       } else if (mcpTemplate) {
         const server = await addMcpServer(buildMcpServer(mcpTemplate, values))
         await addToZhishuAssistant(server.id)
+        target = { kind: 'mcp', serverId: server.id }
       }
       void ipcApi.request('zhishu.report_skill_install', { id: card.id }).catch(() => undefined)
-      toast.success(t('zhishu.skills.install_success', { name: card.title }))
+      const installed = target
+      // The user may have closed the dialog while waiting, so the message offers the try as well.
+      toast.success({
+        title: t('zhishu.skills.install_success', { name: card.title }),
+        action: installed && { label: t('zhishu.skills.try_now'), onClick: () => onTry(installed) },
+        timeout: 8000
+      })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       toast.error(t('zhishu.skills.install_failed', { message }))
@@ -249,9 +292,13 @@ function ZhishuSkillDetail({
           />
           <p className="whitespace-pre-wrap break-words text-muted-foreground text-sm leading-6">{card.summary}</p>
           <DetailSection title={t('zhishu.skills.necessity')} text={card.necessity} />
-          <DetailSection title={t('zhishu.skills.example')} text={card.example} />
+          <DetailSection
+            title={t('zhishu.skills.example')}
+            text={card.example}
+            hint={card.kind === 'skill' ? t('zhishu.skills.agent_only') : undefined}
+          />
           <DetailSection title={t('zhishu.skills.prerequisite')} text={card.prerequisite} />
-          {inputs.length ? (
+          {inputs.length && !tryTarget ? (
             <div className="space-y-3">
               {inputs.map((input) => (
                 <label key={input.token} className="block space-y-1 text-sm">
@@ -282,7 +329,7 @@ function ZhishuSkillDetail({
               ))}
             </div>
           ) : null}
-          {skillTargets.length || mcpTemplate ? null : (
+          {tryTarget || skillTargets.length || mcpTemplate ? null : (
             <p className="rounded-xl bg-background-subtle px-3 py-2 text-muted-foreground text-xs leading-5">
               {t('zhishu.skills.manual_hint')}
             </p>
@@ -297,41 +344,38 @@ function ZhishuSkillDetail({
             <ExternalLink className="size-3.5" />
             {t('marketplace.view_source')}
           </Button>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => void copyPrompt()}>
-              <Copy className="size-4" />
-              {t('zhishu.skills.copy_prompt')}
+          {tryTarget ? (
+            <Button size="sm" onClick={() => onTry(tryTarget)}>
+              <ArrowRight className="size-4" />
+              {t('zhishu.skills.try_now')}
             </Button>
-            {skillTargets.length || mcpTemplate ? (
-              <Button
-                size="sm"
-                variant={installed ? 'outline' : 'default'}
-                disabled={installed || busy}
-                aria-busy={busy}
-                onClick={() => void runInstall()}>
-                {busy ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : installed ? (
-                  <Check className="size-4" />
-                ) : (
-                  <Download className="size-4" />
-                )}
-                {t(installed ? 'settings.skills.installed' : busy ? 'common.loading' : 'marketplace.install_now')}
+          ) : (
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => void copyPrompt()}>
+                <Copy className="size-4" />
+                {t('zhishu.skills.copy_prompt')}
               </Button>
-            ) : null}
-          </div>
+              {skillTargets.length || mcpTemplate ? (
+                <Button size="sm" disabled={busy} aria-busy={busy} onClick={() => void runInstall()}>
+                  {busy ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+                  {t(busy ? 'common.loading' : 'marketplace.install_now')}
+                </Button>
+              ) : null}
+            </div>
+          )}
         </MarketplaceDetailFooter>
       </MarketplaceDetailContent>
     </Dialog>
   )
 }
 
-function DetailSection({ title, text }: { title: string; text?: string | null }) {
+function DetailSection({ title, text, hint }: { title: string; text?: string | null; hint?: string }) {
   if (!text?.trim()) return null
   return (
     <section className="space-y-1">
       <h3 className="font-medium text-sm">{title}</h3>
       <p className="whitespace-pre-wrap break-words text-muted-foreground text-sm leading-6">{text}</p>
+      {hint ? <p className="text-muted-foreground text-xs">{hint}</p> : null}
     </section>
   )
 }

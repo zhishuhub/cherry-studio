@@ -1,5 +1,16 @@
 import { BookOpen, Settings2 } from 'lucide-react'
-import { type FC, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type FC,
+  lazy,
+  type Ref,
+  Suspense,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button, Popover, PopoverContent, PopoverTrigger, SegmentedControl, Tooltip } from '@cherrystudio/ui'
@@ -51,6 +62,7 @@ import { resolveOptions, resolveOptionValue } from '../form/resolveOptions'
 import { useImageGenerationSupport } from '../hooks/useImageGenerationSupport'
 import { type InputCapability, usePaintingComposerInputFiles } from '../hooks/usePaintingComposerInputFiles'
 import type { MaterializeInputs } from '../hooks/usePaintingGenerationSubmit'
+import { useZhishuPhotoRequest } from '../hooks/useZhishuPhotoRequest'
 import type { PaintingData } from '../model/types/paintingData'
 import { computeImageNaturalSize } from '../utils/computeImageNaturalSize'
 import { computeModeSwitchPatch } from '../utils/computeModelFieldReset'
@@ -177,6 +189,10 @@ export interface PaintingComposerProps {
   onModelSelect: (selection: { providerId: string; modelId: string }) => void
   onConfigChange: (updates: Partial<PaintingData>) => void
   onGenerateRandomSeed?: (key: string) => void
+  /** Lets the page start a run with the attachments held here (Zhishu build). */
+  materializeRef?: Ref<MaterializeInputs>
+  /** Counts up to have a photo picked (Zhishu build). */
+  photoRequest?: number
 }
 
 /** Bottom-toolbar popover hosting the image-generation parameter list. */
@@ -255,6 +271,8 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
   onModelSelect,
   onConfigChange,
   onGenerateRandomSeed,
+  materializeRef,
+  photoRequest,
   model,
   couldAddImageFile
 }) => {
@@ -401,6 +419,8 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
     inputCapability,
     providerId: painting.providerId
   })
+  useImperativeHandle(materializeRef, () => materializeInputs, [materializeInputs])
+  useZhishuPhotoRequest(photoRequest, files, setFiles)
 
   // Edit-image models: images live in the top reference-image tray (reads `files` from
   // context), so emit no file pills and manage no tokens — `files` stays authoritative.

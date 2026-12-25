@@ -100,4 +100,14 @@ describe('ZhishuAccountService setup gift', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://site.test/api/apps/connect/setup-gift')
     expect(fetchMock.mock.calls[0][1].body).toBeUndefined()
   })
+
+  // The site keeps listing it as available, and while a gift is offered nobody is shown the way to top up.
+  it('stops offering a gift the site would not give', async () => {
+    const service = new ZhishuAccountService()
+    siteReplies({ success: false, message: '检测到你近期已经领过' })
+    await expect(service.claimSetupGift()).rejects.toMatchObject({ code: 'ZHISHU_REJECTED' })
+
+    siteReplies({ success: true, data: { status: 'available', amount_display: '¥5', deadline: 100 } })
+    await expect(service.getSetupGift()).resolves.toMatchObject({ status: 'unavailable' })
+  })
 })
