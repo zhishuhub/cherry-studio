@@ -1,8 +1,9 @@
 name: Zhishu Workbench release
 
 # 智枢工作台的打包：在 zhishu 分支上手动触发（workflow_dispatch），版本取 package.json，Release 正文取
-# build/zhishu-release-notes/{版本}.md。三个平台（Windows x64、macOS Apple 芯片、Intel）都打包通过后才建 v{版本} 标签
-# 并发正式 Release；失败了修好再触发，版本号不用变。Mac 包临时签名（没有苹果证书），都不公证、不发到更新服务器；上游的发布工作流依赖它们自己的密钥，不用。
+# build/zhishu-release-notes/{版本}.md。Windows x64、macOS Apple 芯片、Intel 都打包通过后才建 v{版本} 标签
+# 并发正式 Release；失败了修好再触发，版本号不用变。只有一个例外：Apple 芯片的构建机常常排不到（GitHub 等 15 分钟就取消），
+# 从没分到机器时先发另外两个平台，以后用 add_platform 补；分到了但测试或打包没过，照样不发。Mac 包临时签名（没有苹果证书），都不公证、不发到更新服务器；上游的发布工作流依赖它们自己的密钥，不用。
 # 填 add_platform 时只补打这一个平台（按已发布的 v{版本} 标签的代码），打好追加到那个 Release，不建新标签。
 # 勾上 check_only 只测试和打包，不建标签、不发 Release（安装包留在这次运行的附件里），用来在合并上游后先试一遍。
 # 主站和子站的用户都用这一份安装包：子站用户在自己网站「工作台」页复制登录码登录，应用里不选站点。
@@ -20,6 +21,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: zhishu-release
@@ -319,12 +321,45 @@ jobs:
 
   release:
     name: Publish release
-    if: ${{ !inputs.check_only }}
+    # always()：Apple 芯片没排到机器时 package 算 cancelled，也要走到下面的检查，由它决定发不发
+    if: ${{ always() && !inputs.check_only && needs.prepare.result == 'success' }}
     needs: [prepare, package]
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
+      # runner_id 为 0 表示这个任务从没分到机器
+      - name: Check which platforms packaged
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ADD_PLATFORM: ${{ inputs.add_platform }}
+        run: |
+          cat > "$RUNNER_TEMP/check-platforms.mjs" <<'JS'
+          const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GH_TOKEN, ADD_PLATFORM } = process.env
+          const url = `${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=50`
+          let jobs = []
+          for (let i = 0; i < 10; i++) {
+            if (i) await new Promise((resolve) => setTimeout(resolve, 5000))
+            const response = await fetch(url, { headers: { Authorization: `Bearer ${GH_TOKEN}` } })
+            if (!response.ok) { console.log(`listing jobs answered ${response.status}`); continue }
+            jobs = (await response.json()).jobs.filter((job) => job.name.startsWith('Package '))
+            if (jobs.length && jobs.every((job) => job.conclusion)) break
+          }
+          const passed = jobs.filter((job) => job.conclusion === 'success')
+          const waited = jobs.filter((job) => !ADD_PLATFORM && job.name === 'Package macos-arm64' && job.conclusion === 'cancelled' && !job.runner_id)
+          const names = passed.map((job) => job.name)
+          const required = ADD_PLATFORM ? [`Package ${ADD_PLATFORM}`] : ['Package windows-x64', 'Package macos-x64']
+          for (const job of jobs) console.log(`${job.name}: ${job.conclusion}`)
+          if (passed.length + waited.length !== jobs.length || !required.every((name) => names.includes(name))) {
+            console.log('::error::not every platform packaged; nothing is published')
+            process.exitCode = 1
+          } else if (waited.length) {
+            console.log('::warning::no Apple silicon machine was available; publishing without macos-arm64, add it later with add_platform')
+          }
+          JS
+          node "$RUNNER_TEMP/check-platforms.mjs"
+
       - name: Check out release notes
         uses: actions/checkout@v7
         with:
@@ -339,7 +374,7 @@ jobs:
           path: installers
           merge-multiple: true
 
-      # The tag is created here, on the commit that was built, only after every platform packaged.
+      # The tag is created here, on the commit that was built, only after the check above let it through.
       - name: Create release
         if: inputs.add_platform == ''
         env:
