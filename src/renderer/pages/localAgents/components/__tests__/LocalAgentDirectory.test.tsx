@@ -110,7 +110,8 @@ describe('local agent settings navigation', () => {
     const actualCache = await vi.importActual<{ usePersistCache: typeof usePersistCache }>('@data/hooks/useCache')
     await vi.mocked(usePersistCache).withImplementation(actualCache.usePersistCache, async () => {
       render(<LocalAgentDirectory />)
-      const option = await screen.findByRole('button', { name: 'GPT Sol' })
+      // The first test of the file also loads the page, which takes the Intel Mac build machine over a second.
+      const option = await screen.findByRole('button', { name: 'GPT Sol' }, { timeout: 10_000 })
       fireEvent.click(option)
       await waitFor(() => {
         expect(option).toHaveAttribute('aria-pressed', 'true')

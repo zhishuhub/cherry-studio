@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { createRequire } from 'node:module'
 
+import { configure } from '@testing-library/dom'
 import { beforeAll, beforeEach, expect, vi } from 'vitest'
 
 import { MockCherrystudioUI } from './__mocks__/renderer/CherrystudioUI'
@@ -8,6 +9,10 @@ import { resetPopupMocks } from './__mocks__/renderer/popup'
 import { resetToastMocks } from './__mocks__/renderer/toast'
 
 vi.stubGlobal('__APP_EDITION__', 'global')
+
+// Zhishu: the Intel Mac build machine needs seconds for what others do in milliseconds, so the default wait of one
+// second gave up on pages that were still loading. Only a wait that fails anyway takes longer.
+configure({ asyncUtilTimeout: 10_000 })
 
 const require = createRequire(import.meta.url)
 const bufferModule = require('buffer')
