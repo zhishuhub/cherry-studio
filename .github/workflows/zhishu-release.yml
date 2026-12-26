@@ -118,12 +118,15 @@ jobs:
         uses: pnpm/action-setup@v5
 
       - name: Install locked dependencies
+        id: install
         run: pnpm install --frozen-lockfile
 
       # Intel Mac 的构建机很慢，图片压缩那项要跑 30 秒，超时放宽到 2 分钟
+      # Windows 一条命令最长 8191 个字符，测试文件多了放不下，所以每 40 个一批；有一批失败也会把其余的跑完，最后算失败
       - name: Test Zhishu changes
-        run: >-
-          pnpm exec vitest run --testTimeout=120000
+        shell: bash
+        run: |
+          xargs -n 40 pnpm exec vitest run --testTimeout=120000 <<'TESTS'
           src/shared/data/presets/__tests__/zhishu.test.ts
           src/shared/data/presets/__tests__/zhishuTopUp.test.ts
           src/renderer/pages/settings/ZhishuSettings/__tests__/zhishuDefaults.test.ts
@@ -256,8 +259,11 @@ jobs:
           src/renderer/windows/main/zhishu/__tests__/zhishuSidebarLabels.test.ts
           src/shared/data/types/__tests__/assistant.zhishu.test.ts
           src/shared/utils/__tests__/zhishuSiteError.test.ts
+          TESTS
 
+      # 测试没过也接着查类型，一次看全问题；这一步过了也不会继续打包，任务仍算失败
       - name: Type check and build JS bundle
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run build
         env:
           NODE_OPTIONS: --max-old-space-size=8192
