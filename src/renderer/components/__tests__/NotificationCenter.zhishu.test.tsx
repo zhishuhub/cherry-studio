@@ -1,6 +1,7 @@
 import { MockDataApiUtils, mockDataApiService } from '@test-mocks/renderer/DataApiService'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { type ReactNode, useState } from 'react'
 import { getI18n } from 'react-i18next'
 import { SWRConfig } from 'swr'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -13,6 +14,20 @@ import { NotificationCenterButton, NotificationCenterProvider } from '../Notific
 
 vi.unmock('@cherrystudio/ui')
 vi.unmock('@data/hooks/useDataApi')
+
+// Selecting an entry closes the account menu, like in the sidebar; with the menu held open the click on the notice
+// never lands.
+function MenuHost({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(true)
+  return (
+    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger>Account</DropdownMenuTrigger>
+      <DropdownMenuContent aria-label="Account menu" onCloseAutoFocus={(event) => event.preventDefault()}>
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 beforeEach(async () => {
   MockDataApiUtils.resetMocks()
@@ -46,12 +61,9 @@ it('shows a paused-task notice in its own words and opens the task', async () =>
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
       <NotificationCenterProvider>
-        <DropdownMenu modal={false} open>
-          <DropdownMenuTrigger>Account</DropdownMenuTrigger>
-          <DropdownMenuContent aria-label="Account menu" onCloseAutoFocus={(event) => event.preventDefault()}>
-            <NotificationCenterButton />
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <MenuHost>
+          <NotificationCenterButton />
+        </MenuHost>
       </NotificationCenterProvider>
     </SWRConfig>
   )

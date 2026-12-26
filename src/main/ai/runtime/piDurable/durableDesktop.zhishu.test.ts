@@ -14,6 +14,7 @@ import { userProviderTable } from '@data/db/schemas/userProvider'
 import { agentService } from '@data/services/AgentService'
 import { agentSessionService } from '@data/services/AgentSessionService'
 import { agentWorkspaceService } from '@data/services/AgentWorkspaceService'
+import { ZHISHU_PROVIDER_ID } from '@shared/data/presets/zhishu'
 import { ENDPOINT_TYPE } from '@shared/data/types/model'
 
 import { TerminalTools } from '../terminal/TerminalTools'
@@ -33,7 +34,8 @@ vi.mock('@main/utils/shellEnv', () => ({
   getPathFromEnvironment: vi.fn(() => undefined)
 }))
 
-const MODEL = 'wire::default-model'
+// This build hides every provider but its own, so a made-up one would not be found.
+const MODEL = `${ZHISHU_PROVIDER_ID}::default-model` as const
 
 // What the two wrappers do is tested next to them. Each hangs on one line of durableDesktop.ts, though: without it
 // nothing fails, spreadsheets only take minutes again and Chinese text files come out unreadable.
@@ -73,8 +75,8 @@ describe('the commands of an agent in the Zhishu build', () => {
     dbh.db
       .insert(userProviderTable)
       .values({
-        providerId: 'wire',
-        name: 'Wire provider',
+        providerId: ZHISHU_PROVIDER_ID,
+        name: 'Zhishu',
         isEnabled: true,
         orderKey: 'a0',
         endpointConfigs: { [ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS]: { baseUrl: 'https://openai.test/v1' } },
@@ -85,7 +87,7 @@ describe('the commands of an agent in the Zhishu build', () => {
       .insert(userModelTable)
       .values({
         id: MODEL,
-        providerId: 'wire',
+        providerId: ZHISHU_PROVIDER_ID,
         modelId: 'default-model',
         name: 'Default Model',
         capabilities: [],
