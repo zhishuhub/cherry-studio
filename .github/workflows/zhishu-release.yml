@@ -172,6 +172,7 @@ jobs:
           src/main/ai/mcp/__tests__/McpRuntimeService.test.ts
           src/main/ai/messages/__tests__/zhishuUnreadableImages.test.ts
           src/main/ai/runtime/__tests__/LocalConnection.zhishuAccount.test.ts
+          src/main/ai/runtime/cli/__tests__/launchBinding.test.ts
           src/main/ai/runtime/claudeCode/__tests__/LocalClaudeConnection.zhishuAccount.test.ts
           src/main/ai/runtime/piDurable/durableDesktop.zhishu.test.ts
           src/main/ai/runtime/piDurable/zhishuPowerShell.test.ts

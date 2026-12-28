@@ -185,7 +185,9 @@ const zhishuToolKeySchema = z.object({
   /** Claude only: the model behind each Claude Code tier. */
   roles: z
     .object({ opus: z.string(), sonnet: z.string(), haiku: z.string(), fable: z.string(), default: z.string() })
-    .optional()
+    .optional(),
+  /** Codex only: the site lets it talk over WebSocket, so each turn sends just what is new. */
+  responsesWebSocket: z.boolean().optional()
 })
 
 /** Whether the daily backup was turned on, or why the folder can't hold it. */

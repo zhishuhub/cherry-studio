@@ -261,3 +261,38 @@ describe('ZhishuAccountService key check', () => {
     ).resolves.toBe(refused)
   })
 })
+
+describe('ZhishuAccountService tool key', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    store.row = null
+  })
+
+  const toolKey = () => Response.json({ success: true, data: { api_key: 'tool-key', model: 'gpt-6.3-astra' } })
+  const siteStatus = (data: Record<string, unknown>) => () => Response.json({ success: true, data })
+
+  it('tells Codex to use WebSocket once the site opens it to everyone', async () => {
+    const service = await signedIn()
+    siteAnswers({ '/api/apps/connect/tool-key': toolKey, '/api/status': siteStatus({ responses_websocket: true }) })
+    await expect(service.getToolKey('codex')).resolves.toMatchObject({ apiKey: 'tool-key', responsesWebSocket: true })
+  })
+
+  it.each<[string, SiteAnswers]>([
+    ['keeps it off', { '/api/status': siteStatus({}) }],
+    ['does not answer about it', {}],
+    ['answers something unreadable', { '/api/status': () => new Response('<html>', { status: 502 }) }]
+  ])('still gives the key, without WebSocket, when the site %s', async (_case, answers) => {
+    const service = await signedIn()
+    siteAnswers({ '/api/apps/connect/tool-key': toolKey, ...answers })
+    const key = await service.getToolKey('codex')
+    expect(key.apiKey).toBe('tool-key')
+    expect(key.responsesWebSocket).toBeUndefined()
+  })
+
+  it('asks about WebSocket for Codex only', async () => {
+    const service = await signedIn()
+    siteAnswers({ '/api/apps/connect/tool-key': toolKey, '/api/status': siteStatus({ responses_websocket: true }) })
+    await expect(service.getToolKey('claude')).resolves.not.toHaveProperty('responsesWebSocket')
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/api/status'))).toHaveLength(0)
+  })
+})

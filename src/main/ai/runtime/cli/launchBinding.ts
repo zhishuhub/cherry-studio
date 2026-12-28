@@ -208,6 +208,8 @@ async function applyBinding(
     launchHook?: LaunchHook
     /** Per-role Claude models that replace the bound model for those roles. */
     claudeRoles?: Record<string, string>
+    /** The endpoint takes Codex over WebSocket. Never set for the app's own gateway, which only speaks HTTP. */
+    codexWebSocket?: boolean
   }
 ): Promise<Omit<LaunchModelBinding, 'model' | 'contextWindow'>> {
   const { config, sourceModelId, credential, address, model, env } = input
@@ -240,6 +242,10 @@ async function applyBinding(
       `${provider}.base_url=${tomlLiteral(`${credential.baseUrl}/v1`)}`,
       `${provider}.wire_api=${tomlLiteral('responses')}`,
       `${provider}.env_key=${tomlLiteral(CODEX_KEY_VARIABLE)}`,
+      // Over WebSocket the idle limit also covers uploading a message, so a slow line needs more than the default 5 minutes.
+      ...(input.codexWebSocket
+        ? [`${provider}.supports_websockets=true`, `${provider}.stream_idle_timeout_ms=900000`]
+        : []),
       `model=${tomlLiteral(address)}`,
       ...(model.contextWindow ? [`model_context_window=${model.contextWindow}`] : [])
     ]
@@ -282,7 +288,7 @@ async function bindZhishuLaunchModel(
 ): Promise<LaunchModelBinding> {
   const relay = zhishuAccountService.getRelayAccess()
   if (!relay) throw new Error(t('code_cli.model.model_config_missing'))
-  const { apiKey, roles } = await zhishuAccountService.getToolKey(tool)
+  const { apiKey, roles, responsesWebSocket } = await zhishuAccountService.getToolKey(tool)
   const { providerId, modelId } = parseUniqueModelId(sourceModelId)
   let model: ReturnType<typeof resolveGatewayModel>['model']
   try {
@@ -315,7 +321,8 @@ async function bindZhishuLaunchModel(
       ANTHROPIC_DEFAULT_OPUS_MODEL: roles.opus,
       ANTHROPIC_DEFAULT_SONNET_MODEL: roles.sonnet,
       ANTHROPIC_DEFAULT_HAIKU_MODEL: roles.haiku
-    }
+    },
+    codexWebSocket: responsesWebSocket
   })
   return { ...applied, model: address, ...(model.contextWindow && { contextWindow: model.contextWindow }) }
 }

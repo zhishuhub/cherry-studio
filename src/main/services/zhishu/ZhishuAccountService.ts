@@ -56,6 +56,8 @@ export interface ZhishuRelayGrant {
 const LOGIN_TIMEOUT_MS = 5 * 60 * 1000
 const REQUEST_TIMEOUT_MS = 20_000
 const TOOL_KEY_CACHE_MS = 10 * 60 * 1000
+/** Codex waits for this answer to start, and runs fine without it. */
+const WEB_SOCKET_CHECK_TIMEOUT_MS = 5_000
 /** The site counts these questions per network, in the same budget as browser sign-ins, so they must stay few. */
 const LIMIT_RECHECK_MS = 5 * 60 * 1000
 /** Long enough not to stand in the way of topping up; the site may give the gift tomorrow or on another network. */
@@ -796,6 +798,7 @@ export class ZhishuAccountService {
   private async requestToolKey(tool: ZhishuTool): Promise<ZhishuToolKey> {
     const status = this.getStatus()
     if (!status.loggedIn) throw new IpcError(zhishuErrorCodes.REJECTED, 'Not signed in')
+    const webSocket = tool === 'codex' && this.offersWebSocket(status.site)
     let result: {
       success?: boolean
       message?: string
@@ -824,7 +827,22 @@ export class ZhishuAccountService {
       baseUrl: data.base_url ?? `${status.site}/v1`,
       model: data.model ?? '',
       models: data.models ?? [],
-      ...(data.roles ? { roles: data.roles } : {})
+      ...(data.roles ? { roles: data.roles } : {}),
+      ...((await webSocket) ? { responsesWebSocket: true } : {})
+    }
+  }
+
+  /** Whether the site takes Codex over WebSocket from everyone, read where its one-click setup reads it. Never rejects. */
+  private async offersWebSocket(site: string): Promise<boolean> {
+    try {
+      const response = await net.fetch(`${site}/api/status`, {
+        signal: AbortSignal.timeout(WEB_SOCKET_CHECK_TIMEOUT_MS)
+      })
+      const result = (await response.json()) as { data?: { responses_websocket?: boolean } }
+      return result.data?.responses_websocket === true
+    } catch (error) {
+      logger.warn('Asking whether the site takes WebSocket failed', error as Error)
+      return false
     }
   }
 

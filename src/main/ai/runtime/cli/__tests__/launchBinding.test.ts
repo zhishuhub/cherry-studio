@@ -14,6 +14,7 @@ import { t } from '@main/i18n'
 import { CodeCliService } from '@main/services/cliHost/CodeCliService'
 import { openLocalAgentTerminal } from '@main/services/localRuntime/localAgentCli'
 import { LocalAgentOverlayService } from '@main/services/localRuntime/LocalAgentOverlayService'
+import { zhishuAccountService } from '@main/services/zhishu/ZhishuAccountService'
 import type { LocalAgentConfiguration } from '@shared/ai/localAgent'
 import { ENDPOINT_TYPE, MODEL_CAPABILITY } from '@shared/data/types/model'
 import { createUniqueModelId } from '@shared/data/types/model'
@@ -85,6 +86,7 @@ describe('launch model binding', () => {
   afterEach(async () => {
     MockApplicationUtils.resetServices()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
     await rm(root, { recursive: true, force: true })
   })
 
@@ -232,8 +234,40 @@ describe('launch model binding', () => {
     expect(overrides).toContain(`model_providers.cherry-studio.base_url='${credential.baseUrl}/v1'`)
     expect(overrides).toContain("model_providers.cherry-studio.env_key='CHERRY_STUDIO_API_KEY'")
     expect(binding.args.join(' ')).not.toContain(credential.apiKey)
+    expect(binding.args.join(' ')).not.toContain('supports_websockets')
     expect(binding.env).toEqual({ CHERRY_STUDIO_API_KEY: credential.apiKey })
     expect(binding.contextWindow).toBe(32000)
+  })
+
+  it.each([
+    ['opens it', true],
+    ['keeps it off', undefined]
+  ])('runs Codex over WebSocket on the Zhishu site only when the site %s', async (_case, responsesWebSocket) => {
+    vi.stubGlobal('__ZHISHU_MANAGED__', true)
+    vi.spyOn(zhishuAccountService, 'getRelayAccess').mockReturnValue({
+      apiHost: 'https://site.test/',
+      apiKey: 'account'
+    })
+    vi.spyOn(zhishuAccountService, 'getToolKey').mockResolvedValue({
+      apiKey: 'tool-key',
+      baseUrl: 'https://site.test/v1',
+      model: 'gpt-6.3-astra',
+      models: ['gpt-6.3-astra'],
+      responsesWebSocket
+    })
+    const agent = config('codex', { sourceModelId: undefined, sourceModelViaGateway: false })
+    const binding = (await bindLaunchModel(agent, {}, { terminal: false }))!
+    const overrides = binding.args.filter((_, index) => binding.args[index - 1] === '-c')
+    expect(overrides).toContain("model_providers.cherry-studio.base_url='https://site.test/v1'")
+    expect(overrides.filter((override) => /supports_websockets|stream_idle/.test(override))).toEqual(
+      responsesWebSocket
+        ? [
+            'model_providers.cherry-studio.supports_websockets=true',
+            'model_providers.cherry-studio.stream_idle_timeout_ms=900000'
+          ]
+        : []
+    )
+    expect(binding.env).toEqual({ CHERRY_STUDIO_API_KEY: 'tool-key' })
   })
 
   it('merges the OpenCode connection into config content the user already passes', async () => {
