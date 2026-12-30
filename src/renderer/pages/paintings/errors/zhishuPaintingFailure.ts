@@ -23,6 +23,9 @@ const MAYBE_CHARGED = 'zhishu.paintings.failed_maybe_charged'
 /** Main's own words for a run that ended without a usable picture (`ai.image.error.*`), in both languages. */
 const MAYBE_CHARGED_MESSAGE = /可能已经扣费|may still have been billed/i
 
+/** Main's image library, on a reference picture beyond even what `shrinkHugeReferences` takes. */
+const REFERENCE_TOO_LARGE_MESSAGE = /exceeds pixel limit/i
+
 /** `PaintingGenerateError`s raised in the app carry their code as the message. */
 const LOCAL_FAILURES: Readonly<Record<string, Omit<ZhishuPaintingFailure, 'detail'>>> = {
   REQ_ERROR_NO_BALANCE: { reasonKey: 'zhishu.paintings.failed_quota', action: 'recharge' },
@@ -59,6 +62,9 @@ export function describeZhishuPaintingFailure(
   // The app's own words for these two say no more than the sentence shown, so there are no details to offer.
   if (MAYBE_CHARGED_MESSAGE.test(text) || text === i18n.t('error.http.504')) {
     return { reasonKey: MAYBE_CHARGED, action: 'again' }
+  }
+  if (REFERENCE_TOO_LARGE_MESSAGE.test(text)) {
+    return { reasonKey: 'zhishu.paintings.failed_payload', action: 'again', detail: text }
   }
   const local = LOCAL_FAILURES[text]
   const site = local ? null : recognizeZhishuSiteError(text)

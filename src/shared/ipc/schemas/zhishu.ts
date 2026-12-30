@@ -288,6 +288,11 @@ export const zhishuRequestSchemas = {
     input: z.object({ message: z.string().max(2000), detail: z.string().max(20_000) }),
     output: z.void()
   }),
+  /** Why a painting failed, sent on to the site's error reports; every failure is sent. */
+  'zhishu.report_painting_failure': defineRoute({
+    input: z.object({ message: z.string().min(1).max(2000), detail: z.string().max(10_000) }),
+    output: z.void()
+  }),
   /** An error the user chose to tell us about, after seeing the text; answers whether the site kept it. */
   'zhishu.send_user_report': defineRoute({
     input: z.object({ message: z.string().min(1).max(500), detail: z.string().max(10_000) }),

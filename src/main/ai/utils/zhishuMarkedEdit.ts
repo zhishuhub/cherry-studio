@@ -1,4 +1,5 @@
 import { MAX_IMAGE_EDIT_INPUT_PIXELS } from './normalizeImageEditInputs'
+import { ZHISHU_REFERENCE_MAX_PIXELS } from './zhishuHugeReferences'
 
 /** The marked copy only shows where to edit, so it need not carry a photo's full resolution. */
 const MAX_EDGE = 2048
@@ -44,7 +45,8 @@ export async function toMarkedEdit(
     .png()
     .toBuffer({ resolveWithObject: true })
   const { width, height } = base.info
-  const alpha = await sharp(decode(mask), options)
+  // The mask is as large as the picture was before `shrinkHugeReferences`.
+  const alpha = await sharp(decode(mask), { limitInputPixels: ZHISHU_REFERENCE_MAX_PIXELS })
     .resize(width, height, { fit: 'fill' })
     .removeAlpha()
     .greyscale()

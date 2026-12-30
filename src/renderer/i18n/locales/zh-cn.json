@@ -8238,6 +8238,8 @@
   "zhishu.paintings.no_image": "这里没有图",
   "zhishu.paintings.replace_prompt": "换掉你写的内容？",
   "zhishu.paintings.replace_prompt_ok": "换掉",
+  "zhishu.paintings.report_references": "参考图",
+  "zhishu.paintings.report_shown": "界面提示",
   "zhishu.paintings.save": "保存图片",
   "zhishu.paintings.waiting": "正在画，已等 {{elapsed}}。可以先去做别的，画好会留在左边。",
   "zhishu.phone.access": "允许手机连接",

@@ -26,6 +26,7 @@ describe('a failed painting in the Zhishu build', () => {
     ['用户额度不足, 剩余额度: ＄0.00', 'zhishu.paintings.failed_quota', 'recharge'],
     ['Request rejected: content_policy_violation', 'zhishu.paintings.failed_content', 'again'],
     ['Payload too large', 'zhishu.paintings.failed_payload', 'again'],
+    ['Input image exceeds pixel limit', 'zhishu.paintings.failed_payload', 'again'],
     ['Too many requests', 'zhishu.paintings.failed_busy', 'again'],
     ['GENERATE_FAILED', 'zhishu.paintings.failed_empty', 'again'],
     ['Could not reach the site', 'zhishu.paintings.failed_network', 'again'],

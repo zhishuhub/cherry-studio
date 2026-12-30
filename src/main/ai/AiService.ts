@@ -159,6 +159,7 @@ import { withMaskedGoogleInlineLimit } from './utils/maskedGoogleInlineLimit'
 import { normalizeImageEditInputs } from './utils/normalizeImageEditInputs'
 import { routeToEndpoint } from './utils/provider'
 import { createAiUsageCaptureContext, resolveUsageFreeQuota } from './utils/usageCapture'
+import { shrinkHugeReferences } from './utils/zhishuHugeReferences'
 import { toMarkedEdit } from './utils/zhishuMarkedEdit'
 
 const logger = loggerService.withContext('AiService')
@@ -1525,6 +1526,9 @@ export class AiService extends BaseService {
   async generateImage(request: AsInProcess<AiImageRequest>): Promise<AiImageResult> {
     logger.info('generateImage started', { assistantId: request.assistantId, uniqueModelId: request.uniqueModelId })
     const signal = request.requestOptions?.signal
+    if (isZhishuManaged() && request.inputImages) {
+      request = { ...request, inputImages: await shrinkHugeReferences(request.inputImages, signal) }
+    }
 
     const { provider, model, assistant } = this.getProviderAndModel(request)
     const source = sourceSnapshotForAssistant(assistant)

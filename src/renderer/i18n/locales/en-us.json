@@ -8238,6 +8238,8 @@
   "zhishu.paintings.no_image": "No image here",
   "zhishu.paintings.replace_prompt": "Replace what you wrote?",
   "zhishu.paintings.replace_prompt_ok": "Replace",
+  "zhishu.paintings.report_references": "Reference images",
+  "zhishu.paintings.report_shown": "Shown to the user",
   "zhishu.paintings.save": "Save image",
   "zhishu.paintings.waiting": "Drawing, {{elapsed}} so far. You can do something else; the image will be on the left.",
   "zhishu.phone.access": "Let phones connect",

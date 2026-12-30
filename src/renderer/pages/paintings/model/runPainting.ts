@@ -101,12 +101,15 @@ export async function runPainting(
       // `data`. Recover it so the log AND the user-facing modal show the real cause
       // instead of collapsing to an empty `REMOTE_ERROR`.
       const detail = aiErrorDetail(error)
+      // The words below replace the reply; the Zhishu failure report still reads it (`zhishuPaintingReport.ts`).
+      const cause = detail && terminalSerializedError(detail)
       logger.error('Image generation failed:', detail ?? error)
       if (detail?.statusCode === 401 || detail?.providerErrorCategory === 'auth') {
-        throw createPaintingGenerateError('REQ_ERROR_TOKEN')
+        throw Object.assign(createPaintingGenerateError('REQ_ERROR_TOKEN'), { cause })
       }
       if (detail) {
-        throw createPaintingGenerateError('REMOTE_ERROR', { message: aiDetailMessage(detail) })
+        const message = aiDetailMessage(detail)
+        throw Object.assign(createPaintingGenerateError('REMOTE_ERROR', { message }), { cause })
       }
       throw normalizePaintingGenerateError(error)
     }

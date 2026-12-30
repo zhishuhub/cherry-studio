@@ -45,5 +45,7 @@ export const zhishuHandlers: IpcHandlersFor<typeof zhishuRequestSchemas> = {
   'zhishu.save_to_desktop': ({ path }) => saveToDesktop(path),
   'zhishu.report_error': async ({ message, detail }) =>
     application.getOptional('ZhishuErrorReportService')?.report({ kind: 'renderer_error', message, detail }),
+  'zhishu.report_painting_failure': async (report) =>
+    application.getOptional('ZhishuErrorReportService')?.reportPaintingFailure(report),
   'zhishu.send_user_report': (report) => sendZhishuUserReport(report)
 }

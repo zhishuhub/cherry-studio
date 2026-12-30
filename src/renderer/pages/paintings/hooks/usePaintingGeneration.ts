@@ -7,6 +7,7 @@ import type { FileEntry } from '@shared/data/types/file'
 
 import { presentPaintingGenerateError } from '../errors/paintingGenerateError'
 import { presentZhishuPaintingFailure } from '../errors/zhishuPaintingFailure'
+import { reportZhishuPaintingFailure } from '../errors/zhishuPaintingReport'
 import { paintingDataToCreateDto } from '../model/mappers/paintingDataToCreateDto'
 import { paintingDataToUpdateDto } from '../model/mappers/paintingDataToUpdateDto'
 import {
@@ -107,6 +108,7 @@ export function usePaintingGeneration({ painting, model, onPaintingChange }: Use
       cacheService.set(cacheKey, paintingGenerationStateToCache(generationState))
       onPrepared()
 
+      const startedAt = Date.now()
       try {
         const { files, requestedSize } = await paintingGenerate({
           painting: targetPainting,
@@ -144,6 +146,7 @@ export function usePaintingGeneration({ painting, model, onPaintingChange }: Use
         if (!isCanceled && !presentZhishuPaintingFailure(targetPainting.id, error)) {
           presentPaintingGenerateError(error)
         }
+        if (!isCanceled) reportZhishuPaintingFailure(targetPainting, error, startedAt)
       } finally {
         clearPaintingAbortController(targetPainting.id, controller)
       }
