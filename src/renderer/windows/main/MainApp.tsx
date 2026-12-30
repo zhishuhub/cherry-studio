@@ -176,7 +176,10 @@ export function MainWindowContent(): React.ReactElement {
           <VoicePlaybackHost />
           {providerSetupStatus === 'pending' || zhishuManaged ? null : <PrivacyPolicyUpdateGate />}
           <QuitConfirmationHost />
-          {providerSetupStatus === 'pending' ? null : <OnboardingGuideHost guides={MAIN_WINDOW_ONBOARDING_GUIDES} />}
+          {/* Zhishu shows none of the guides, and waiting for them checks the window on every change in it. */}
+          {providerSetupStatus === 'pending' || zhishuManaged ? null : (
+            <OnboardingGuideHost guides={MAIN_WINDOW_ONBOARDING_GUIDES} />
+          )}
         </MandatoryGateProvider>
       </SidebarShortcutRegistryProvider>
     </TabsProvider>

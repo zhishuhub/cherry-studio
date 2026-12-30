@@ -31,11 +31,17 @@ export function useZhishuTaskFiles(
   periods: readonly ZhishuWorkPeriod[],
   reported: readonly ReportArtifactView[]
 ): readonly ReportArtifactView[] {
-  const query =
-    sessionId && periods.length > 0 ? { sessionId, periods: [...periods], includeText: !isCodingTool } : null
+  const since = periods.at(0)?.since
+  const until = periods.at(-1)?.until
   const { data: listed } = useSWR(
-    query && (['zhishu.list_task_files', query] as const),
-    async ([route, input]) => ({ sessionId: input.sessionId, files: await ipcApi.request(route, input) }),
+    // Every finished turn makes a new key, which is kept: a list of all the turns in each would pile up in a long task.
+    sessionId && since !== undefined
+      ? (['zhishu.list_task_files', sessionId, !isCodingTool, periods.length, since, until] as const)
+      : null,
+    async ([route, id, includeText]) => ({
+      sessionId: id,
+      files: await ipcApi.request(route, { sessionId: id, periods: [...periods], includeText })
+    }),
     {
       keepPreviousData: true,
       // Every look goes through the folder on disk, and what is saved there later does not belong to these turns.

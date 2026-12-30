@@ -181,6 +181,7 @@ import {
   toolApprovalRegistry
 } from '../toolApproval/ToolApprovalRegistry'
 import type { ApprovalRequestedEvent, InProcessUsageContext } from '../types'
+import { isUpdateTooSoon } from '../utils/zhishuUpdatePace'
 import {
   type AgentSessionRuntimeConnectionTarget,
   type AgentSessionRuntimeLaunchTarget,
@@ -228,6 +229,7 @@ const logger = loggerService.withContext('AgentSessionRuntimeService')
 const MAX_SAME_TARGET_CONNECT_ATTEMPTS = 3
 const DEFAULT_IDLE_TTL_MS = 5 * 60 * 1000
 const CONTEXT_USAGE_REFRESH_THROTTLE_MS = 3_000
+const TASK_PROGRESS_INTERVAL_MS = 3_000
 /** Stream abort reasons that mean the user stopped the work, as opposed to teardown. */
 const USER_STOP_REASONS: ReadonlySet<unknown> = new Set(['user-requested', 'remote-cancel'])
 type NativeInputState = Extract<AgentRuntimeEvent, { type: 'input-state' }>['input']
@@ -4931,7 +4933,11 @@ export class AgentSessionRuntimeService extends BaseService {
       const messageId =
         projection.taskEvent(merged as unknown as AgentTaskEventPartData) ??
         (projection === retired ? projection.toolCallMessageId(merged.toolUseId as string) : undefined)
-      if (messageId) this.publishRootMessage(entry, projection, messageId, projection.replyEntries(messageId) ?? [])
+      if (!messageId) continue
+      // Every step of every sub-agent would resend the whole reply. The next update or the final save has this one.
+      const isStep = merged.event === 'progress' && merged.status === 'in_progress'
+      if (isStep && isUpdateTooSoon(entry, TASK_PROGRESS_INTERVAL_MS)) continue
+      this.publishRootMessage(entry, projection, messageId, projection.replyEntries(messageId) ?? [])
     }
     if (isAgentSessionRuntimeAwaitingBackground(entry.runtimeState)) {
       this.deliverRuntimeChunk(entry, {

@@ -10,6 +10,7 @@ import { isZhishuManaged } from '@shared/data/presets/zhishu'
 import { isCancellation } from '@shared/utils/errorReporting'
 
 import { zhishuAccountService, type ZhishuErrorReport } from './ZhishuAccountService'
+import { MEMORY_SAMPLE_INTERVAL_MS, ZhishuMemoryTrail } from './zhishuMemoryTrail'
 
 const logger = loggerService.withContext('ZhishuErrorReportService')
 // A crash loop must not flood the site: one report per distinct error, a handful per run.
@@ -27,6 +28,7 @@ const PENDING_SEND_DELAY_MS = 30_000
 @Conditional(when(() => isZhishuManaged(), 'Zhishu Workbench only'))
 export class ZhishuErrorReportService extends BaseService {
   private readonly reported = new Set<string>()
+  private readonly memory = new ZhishuMemoryTrail()
 
   protected onReady(): void {
     // Packaged builds only, like the crash telemetry: a dev build keeps Node's own handling of these.
@@ -46,7 +48,7 @@ export class ZhishuErrorReportService extends BaseService {
       this.report({
         kind: 'renderer_crash',
         message: `${details.reason} (exit code ${details.exitCode})`,
-        detail: webContents.getURL()
+        detail: [webContents.getURL(), ...this.describeMemory(webContents.id)].join('\n')
       })
     }
     process.on('uncaughtExceptionMonitor', onCrash)
@@ -57,6 +59,7 @@ export class ZhishuErrorReportService extends BaseService {
       process.off('unhandledRejection', onRejection)
       app.off('render-process-gone', onRendererGone)
     })
+    this.registerInterval(() => this.memory.sample(), MEMORY_SAMPLE_INTERVAL_MS)
     const timer = setTimeout(() => this.sendPending(), PENDING_SEND_DELAY_MS)
     this.registerDisposable(() => clearTimeout(timer))
   }
@@ -79,6 +82,27 @@ export class ZhishuErrorReportService extends BaseService {
       },
       (error: unknown) => logger.warn('Reporting an error to the Zhishu site failed', error as Error)
     )
+  }
+
+  /**
+   * A painting that failed. Each one is a try the user made, so a repeat is sent as well (the admin looks for its
+   * time), and none of them uses up the crash reports of a run; the site has its own hourly limit.
+   */
+  reportPaintingFailure(report: Omit<ZhishuErrorReport, 'kind'>): void {
+    if (!app.isPackaged) return
+    void zhishuAccountService
+      .reportError({ kind: 'painting_failed', ...report })
+      .catch((error: unknown) => logger.warn('Reporting a failed painting to the Zhishu site failed', error as Error))
+  }
+
+  /** The crash itself is reported also when the figures cannot be read. */
+  private describeMemory(webContentsId: number): string[] {
+    try {
+      return this.memory.describe(webContentsId)
+    } catch (error) {
+      logger.warn('Reading the memory use for a crash report failed', error as Error)
+      return []
+    }
   }
 
   private savePending(report: ZhishuErrorReport): void {
