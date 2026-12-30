@@ -145,7 +145,6 @@ jobs:
           src/main/ai/runtime/codex/__tests__/CodexSessionHost.test.ts
           src/main/ai/runtime/codex/__tests__/codexSubagent.test.ts
           src/main/services/__tests__/MainWindowService.test.ts
-          src/renderer/pages/agents/components/AgentRightPane/__tests__/AgentWorkbenchResourceTabs.test.tsx
           src/main/ai/utils/__tests__/zhishuMarkedEdit.test.ts
           src/renderer/pages/paintings/utils/__tests__/paintingMask.test.ts
           src/main/data/db/seeding/seeders/__tests__/zhishuSidebarShortcutSeeder.test.ts

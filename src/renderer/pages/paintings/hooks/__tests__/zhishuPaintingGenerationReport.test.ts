@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { reportZhishuPaintingFailure } from '../../errors/zhishuPaintingReport'
 import { generatePainting } from '../../model/generatePainting'
+import { abortPaintingGeneration } from '../../model/paintingAbortControllerStore'
 import type { PaintingData } from '../../model/types/paintingData'
 import { usePaintingGeneration } from '../usePaintingGeneration'
 
@@ -26,8 +27,11 @@ const initial: PaintingData = {
   params: {}
 }
 
-async function runFailingWith(error: unknown) {
-  vi.mocked(generatePainting).mockRejectedValueOnce(error)
+async function runFailingWith(error: unknown, beforeFailing = () => {}) {
+  vi.mocked(generatePainting).mockImplementationOnce(async () => {
+    beforeFailing()
+    throw error
+  })
   const patch = vi.fn().mockResolvedValue({ id: initial.id, createdAt: initial.persistedAt })
   MockUseDataApiUtils.mockMutationWithTrigger('PATCH', '/paintings/:id', patch)
   const { result } = renderHook(() => {
@@ -59,7 +63,9 @@ describe('a painting run that fails', () => {
   })
 
   it('is not reported when the user stopped it', async () => {
-    const result = await runFailingWith(new DOMException('Image generation aborted', 'AbortError'))
+    const result = await runFailingWith(new DOMException('Image generation aborted', 'AbortError'), () =>
+      abortPaintingGeneration(initial.id)
+    )
 
     expect(result.current.painting.generationStatus).toBe('canceled')
     expect(reportZhishuPaintingFailure).not.toHaveBeenCalled()

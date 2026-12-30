@@ -16,6 +16,7 @@ vi.mock('@data/services/AgentService', () => ({
 vi.mock('@data/services/AgentSessionMessageService', () => ({
   agentSessionMessageService: {
     branchTip: (_sessionId: string, messageId: string) => messageId,
+    linkReply: vi.fn(),
     getLastRuntimeResumeToken: () => null,
     getNativeSessionId: vi.fn(),
     findCrashOrphanedAssistantMessages: () => []

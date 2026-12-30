@@ -478,27 +478,51 @@ describe('CodexSessionHost running command output', () => {
     expect(project(session.events).card).toMatchObject({ state: 'output-available', output: 'a.ts:1:foo' })
   })
 
-  it('resends the card of a command left running at most every ten seconds, and all its output at the end', async () => {
-    const now = vi.spyOn(performance, 'now').mockReturnValue(0)
-    const session = await startHostSession()
-    session.host.emit({ type: 'tool', itemId: 'cmd-1', name: 'commandExecution', input: command() })
-    session.host.emit({ type: 'finished', reason: 'stop' })
-    for (const at of [1_000, 2_000, 10_999, 11_000, 12_000]) {
-      now.mockReturnValue(at)
-      session.host.emit({ type: 'tool-output-delta', itemId: 'cmd-1', delta: `${at}\n` })
-    }
-    const completed = command({ status: 'completed', exitCode: 0 })
-    session.host.emit({ type: 'tool-result', itemId: 'cmd-1', output: completed, failed: false })
-    await session.cleanup()
+  describe('of a command left running after the reply', () => {
+    afterEach(() => vi.useRealTimers())
 
-    const puts = session.events
-      .flatMap((event) => (event.type === 'message.parts' ? event.changes : []))
-      .flatMap((change) => (change.type === 'put' && change.value.type === 'dynamic-tool' ? [change.value] : []))
-    expect(puts.map((part) => shellOutput(part)).filter(Boolean)).toEqual([
-      '1000',
-      '1000\n2000\n10999\n11000',
-      '1000\n2000\n10999\n11000\n12000'
-    ])
+    async function leaveRunning() {
+      const session = await startHostSession()
+      session.host.emit({ type: 'tool', itemId: 'cmd-1', name: 'commandExecution', input: command() })
+      session.host.emit({ type: 'finished', reason: 'stop' })
+      vi.useFakeTimers()
+      return {
+        ...session,
+        print: (delta: string) => session.host.emit({ type: 'tool-output-delta', itemId: 'cmd-1', delta }),
+        cards: () =>
+          session.events
+            .flatMap((event) => (event.type === 'message.parts' ? event.changes : []))
+            .flatMap((change) => (change.type === 'put' && change.value.type === 'dynamic-tool' ? [change.value] : []))
+            .map((part) => shellOutput(part))
+            .filter(Boolean)
+      }
+    }
+
+    it('sends the lines of a few seconds together, also the last ones before it goes quiet or closes', async () => {
+      const session = await leaveRunning()
+      session.print('one\n')
+      session.print('two\n')
+      await vi.advanceTimersByTimeAsync(4_999)
+      expect(session.cards()).toEqual([])
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(session.cards()).toEqual(['one\ntwo'])
+
+      session.print('three\n')
+      vi.useRealTimers()
+      await session.cleanup()
+      expect(session.cards()).toEqual(['one\ntwo', 'one\ntwo\nthree'])
+    })
+
+    it('sends only the result when the command ends in between', async () => {
+      const session = await leaveRunning()
+      session.print('one\n')
+      const output = command({ status: 'completed', exitCode: 0 })
+      session.host.emit({ type: 'tool-result', itemId: 'cmd-1', output, failed: false })
+      await vi.advanceTimersByTimeAsync(60_000)
+      vi.useRealTimers()
+      await session.cleanup()
+      expect(session.cards()).toEqual(['one'])
+    })
   })
 })
 

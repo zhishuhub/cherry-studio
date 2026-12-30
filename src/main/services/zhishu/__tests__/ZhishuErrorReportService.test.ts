@@ -46,16 +46,22 @@ describe('ZhishuErrorReportService', () => {
     expect(account.reportError).toHaveBeenCalledTimes(2)
   })
 
-  it('sends every failed painting, also a repeat, and keeps the room for crash reports', async () => {
+  it('sends a failed painting also when it repeats, up to ten an hour, and leaves room for crashes', async () => {
     const painting = { message: 'Input image exceeds pixel limit', detail: '' }
     account.reportError.mockRejectedValueOnce(new Error('offline'))
     for (let i = 0; i < 12; i++) service.reportPaintingFailure(painting)
     await vi.advanceTimersByTimeAsync(0)
-    expect(account.reportError).toHaveBeenCalledTimes(12)
+    expect(account.reportError).toHaveBeenCalledTimes(10)
     expect(account.reportError).toHaveBeenLastCalledWith({ kind: 'painting_failed', ...painting })
 
     service.report(REPORT)
     expect(account.reportError).toHaveBeenLastCalledWith(REPORT)
+
+    electron.app.getAppMetrics.mockReturnValue([])
+    electron.webContents.getAllWebContents.mockReturnValue([])
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    service.reportPaintingFailure(painting)
+    expect(account.reportError).toHaveBeenCalledTimes(12)
   })
 
   describe('a window that ran out of memory', () => {

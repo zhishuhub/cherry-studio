@@ -34,7 +34,6 @@ import { buildCherryProviderMetadata, type AgentTaskEventPartData } from '@share
 
 import { acquireLocalAgentBrowserLease, LOCAL_AGENT_AUTOMATION_SERVER_NAME } from '../../mcp/localAgentBrowserBridge'
 import type { LocalAgentBrowserLease } from '../../mcp/LocalAgentMcpBridgeService'
-import { isUpdateTooSoon } from '../../utils/zhishuUpdatePace'
 import { CODEX_PROVIDER } from '../cli/launchBinding'
 import { LocalAgentSessionRestoreError } from '../LocalAgentSessionRestoreError'
 import { LocalConnection, type LocalSource } from '../LocalConnection'
@@ -44,12 +43,21 @@ import { resolveCodexLaunch } from './codexLaunch'
 import { codexProcessHost } from './processHost'
 
 const browserTokenEnv = 'CHERRY_BROWSER_MCP_TOKEN'
-const DETACHED_OUTPUT_INTERVAL_MS = 10_000
+const DETACHED_OUTPUT_DELAY_MS = 5_000
 
 type CodexToolState = {
   name: string
   rawInput: Record<string, unknown>
   liveOutput: string
+}
+
+/** A command that goes on after its reply. */
+type DetachedCodexTool = {
+  part: number
+  source: LocalSource
+  state: CodexToolState
+  /** Set while `state` has output that was not sent yet. */
+  sending?: ReturnType<typeof setTimeout>
 }
 
 type CodexSubagentEntry = {
@@ -177,7 +185,7 @@ export class CodexSessionHost extends LocalConnection {
     { part: number; source: LocalSource; streamed: boolean; phase?: string; kind: 'agentMessage' | 'plan' }
   >()
   private readonly codexTools = new Map<string, CodexToolState>()
-  private readonly detachedTools = new Map<string, { part: number; source: LocalSource; state: CodexToolState }>()
+  private readonly detachedTools = new Map<string, DetachedCodexTool>()
   private readonly subagents = new Map<string, CodexSubagentEntry>()
   private readonly subagentFlows = new Map<string, CodexSubagentFlow>()
   private readonly pendingSubagentEvents = new Map<
@@ -403,11 +411,10 @@ export class CodexSessionHost extends LocalConnection {
           const detached = this.detachedTools.get(event.itemId)
           if (!detached) return
           detached.state.liveOutput += event.delta
-          // Saves and resends the whole reply; the result brings all output when the command ends.
-          if (isUpdateTooSoon(detached, DETACHED_OUTPUT_INTERVAL_MS)) return
-          this.editPart(
-            { type: 'put', part: detached.part, value: this.buildDetachedCodexToolPart(event.itemId, detached.state) },
-            detached.source
+          // Sending saves and resends the whole reply, so the lines of a few seconds go together.
+          detached.sending ??= setTimeout(
+            () => this.sendDetachedOutput(event.itemId, detached),
+            DETACHED_OUTPUT_DELAY_MS
           )
           return
         }
@@ -428,6 +435,7 @@ export class CodexSessionHost extends LocalConnection {
         if (!toolState) {
           const detached = this.detachedTools.get(event.itemId)
           if (!detached) return
+          clearTimeout(detached.sending)
           this.detachedTools.delete(event.itemId)
           if (event.failed) this.failedDetachedTaskIds.add(event.itemId)
           else this.failedDetachedTaskIds.delete(event.itemId)
@@ -555,6 +563,15 @@ export class CodexSessionHost extends LocalConnection {
       failed: Boolean(options?.failed),
       complete: Boolean(options?.complete)
     })
+  }
+
+  private sendDetachedOutput(itemId: string, detached: DetachedCodexTool) {
+    clearTimeout(detached.sending)
+    detached.sending = undefined
+    this.editPart(
+      { type: 'put', part: detached.part, value: this.buildDetachedCodexToolPart(itemId, detached.state) },
+      detached.source
+    )
   }
 
   private publishBackgroundTasks() {
@@ -693,6 +710,9 @@ export class CodexSessionHost extends LocalConnection {
     this.subagentFlows.clear()
     this.pendingSubagentEvents.clear()
     if (includeDetached) {
+      // The session closes and no result will come, so what was not sent yet would be lost.
+      for (const [itemId, detached] of this.detachedTools)
+        if (detached.sending) this.sendDetachedOutput(itemId, detached)
       this.detachedTools.clear()
       this.failedDetachedTaskIds.clear()
     }

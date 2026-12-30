@@ -15,6 +15,9 @@ import { MEMORY_SAMPLE_INTERVAL_MS, ZhishuMemoryTrail } from './zhishuMemoryTrai
 const logger = loggerService.withContext('ZhishuErrorReportService')
 // A crash loop must not flood the site: one report per distinct error, a handful per run.
 const MAX_REPORTS_PER_RUN = 10
+// The site takes 20 reports an hour from one user, crashes included.
+const MAX_PAINTING_REPORTS_PER_HOUR = 10
+const HOUR_MS = 3_600_000
 const PENDING_FILE = 'zhishu-pending-error.json'
 const PENDING_SEND_DELAY_MS = 30_000
 
@@ -29,6 +32,7 @@ const PENDING_SEND_DELAY_MS = 30_000
 export class ZhishuErrorReportService extends BaseService {
   private readonly reported = new Set<string>()
   private readonly memory = new ZhishuMemoryTrail()
+  private paintingReportTimes: number[] = []
 
   protected onReady(): void {
     // Packaged builds only, like the crash telemetry: a dev build keeps Node's own handling of these.
@@ -86,10 +90,14 @@ export class ZhishuErrorReportService extends BaseService {
 
   /**
    * A painting that failed. Each one is a try the user made, so a repeat is sent as well (the admin looks for its
-   * time), and none of them uses up the crash reports of a run; the site has its own hourly limit.
+   * time), but only so many an hour that the site still has room for a crash.
    */
   reportPaintingFailure(report: Omit<ZhishuErrorReport, 'kind'>): void {
     if (!app.isPackaged) return
+    const now = Date.now()
+    this.paintingReportTimes = this.paintingReportTimes.filter((time) => now - time < HOUR_MS)
+    if (this.paintingReportTimes.length >= MAX_PAINTING_REPORTS_PER_HOUR) return
+    this.paintingReportTimes.push(now)
     void zhishuAccountService
       .reportError({ kind: 'painting_failed', ...report })
       .catch((error: unknown) => logger.warn('Reporting a failed painting to the Zhishu site failed', error as Error))
