@@ -191,10 +191,7 @@ export default function ZhishuLoginPage({ expired = false }: ZhishuLoginPageProp
         <section className="flex min-h-0 flex-1 items-center justify-center rounded-[12px] border-[0.5px] border-border bg-background px-6 pb-20">
           <div className="flex w-full max-w-[380px] flex-col items-center">
             <img src={AppLogo} alt="" className="size-16 rounded-xl" />
-            <div className="mt-5 flex flex-col gap-2 text-center">
-              <h1 className="m-0 font-semibold text-2xl text-foreground">{t('zhishu.app_name')}</h1>
-              <p className="m-0 text-muted-foreground text-sm">{t('zhishu.login.subtitle')}</p>
-            </div>
+            <h1 className="m-0 mt-5 text-center font-semibold text-2xl text-foreground">{t('zhishu.app_name')}</h1>
             {shownMode === 'browser' ? (
               <div className="mt-8 flex w-full flex-col gap-3">
                 <Button

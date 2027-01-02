@@ -12,7 +12,7 @@ const translations: Record<string, string> = {
   'zhishu.message.slow_start': 'Still thinking ({{elapsed}} so far)',
   'zhishu.message.slow_start_spoken': 'Spoken: still thinking',
   'zhishu.message.very_slow_spoken': 'Spoken: still waiting',
-  'zhishu.message.very_slow': 'Still waiting ({{elapsed}}). Keep waiting, or stop and change the model'
+  'zhishu.message.very_slow': '{{elapsed}} so far. You can stop and change the model'
 }
 
 vi.mock('react-i18next', () => ({
@@ -63,7 +63,7 @@ describe('PlaceholderBlock in the Zhishu build', () => {
     waitSeconds(65)
 
     expect(screen.getByTestId('message-status-text')).toHaveTextContent(
-      'Still waiting (1 minutes 5 seconds). Keep waiting, or stop and change the model'
+      '1 minutes 5 seconds so far. You can stop and change the model'
     )
   })
 
